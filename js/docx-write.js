@@ -1,5 +1,5 @@
 // Turns a simple HTML element (the exam paper) into a real Word .docx file (right-to-left).
-import { zip } from './zip.js?v=202612171256';
+import { zip } from './zip.js?v=202612171303';
 
 const xe = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 

@@ -1,10 +1,10 @@
-import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171256';
-import { rpc } from './api.js?v=202612171256';
-import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171256';
-import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171256';
-import { makeToolbar, loadWebFonts, fontCss } from './toolbar.js?v=202612171256';
-import { readDocx } from './docx-read.js?v=202612171256';
-import { parseExam, QTYPES, detectType } from './parse.js?v=202612171256';
+import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171303';
+import { rpc } from './api.js?v=202612171303';
+import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171303';
+import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171303';
+import { makeToolbar, loadWebFonts, fontCss } from './toolbar.js?v=202612171303';
+import { readDocx } from './docx-read.js?v=202612171303';
+import { parseExam, QTYPES, detectType } from './parse.js?v=202612171303';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -35,7 +35,7 @@ function countForm(n, word) {
   return { num: true, w: f[4] };
 }
 // full phrase: "علامة"، "علامتان"، "٣ علامات"، "١٦ علامة"
-const count = (n, word) => { const c = countForm(n, word); return c.num ? `${toArabicDigits(n)} ${c.w}` : c.w; };
+const count = (n, word) => { if (+toLatinDigits(String(n)) === 0) return 'لا ' + NOUNS[word][2]; const c = countForm(n, word); return c.num ? `${toArabicDigits(n)} ${c.w}` : c.w; };
 
 function toast(msg, kind = '') {
   const el = h(`<div class="toast ${kind}">${E(msg)}</div>`);
@@ -467,7 +467,7 @@ VIEWS.exam = async (id) => {
     const blob = await examFile(e);
     if (!blob) { view.innerHTML = `<div class="empty">${E(T('no_file'))}</div>`; return; }
     if ((e.file_type || blob.type || '').includes('pdf')) {
-      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171256'); await renderPdf(blob, view);
+      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171303'); await renderPdf(blob, view);
     } else {
       const r = await readDocx(await blob.arrayBuffer());
       view.innerHTML = `<div class="page qhtml">${sanitize(r.html)}</div>`;
@@ -538,7 +538,7 @@ function importPanel(file, existing = null) {
     try {
       if (isDoc) parsed = parseExam((await readDocx(await file.arrayBuffer())).blocks, file.name);
       else {
-        const { readPdf } = await import('./pdf-read.js?v=202612171256');
+        const { readPdf } = await import('./pdf-read.js?v=202612171303');
         const r = await readPdf(await file.arrayBuffer());
         if (r.scanned) parsed.scanned = true; else parsed = parseExam(r.blocks, file.name);
       }
@@ -585,7 +585,7 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
     body.appendChild(h(`<div class="note">${E(parsed.scanned ? T('import_pdf_scanned') : T('import_pdf_note'))}</div>`));
     const det = h('<details class="pdfprev"><summary>عرض ملف PDF الأصلي للمقارنة</summary><div class="docview pdf small"><div class="loading">…</div></div></details>'); body.appendChild(det);
     let shown = false;
-    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171256').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
+    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171303').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
   }
   {
     const total = parsed.questions.reduce((s, q) => s + (+q.marks || 0), 0);
@@ -933,7 +933,7 @@ function drawPaper() {
 }
 
 async function paperDocx() {
-  const { htmlToDocx } = await import('./docx-write.js?v=202612171256');
+  const { htmlToDocx } = await import('./docx-write.js?v=202612171303');
   const holder = document.createElement('div'); holder.className = 'paper offscreen'; holder.innerHTML = paperHtml(); applyPaperStyle(holder);
   document.body.appendChild(holder);
   for (const i of holder.querySelectorAll('img')) {
@@ -963,7 +963,58 @@ async function savePaperToBank() {
 
 // ================= account =================
 let installEvt = null;
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; updateInstall(); });
+window.addEventListener('appinstalled', () => { try { localStorage.setItem('zad_installed', '1'); } catch {} installEvt = null; updateInstall(); toast('تم تثبيت التطبيق', 'ok'); });
+
+// ===== install button: picks the right way for the device, hidden once installed =====
+const UA = navigator.userAgent;
+const DEV = {
+  ios: /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1),
+  android: /Android/.test(UA),
+  mac: /Macintosh/.test(UA) && !(navigator.maxTouchPoints > 1),
+  safari: /Safari/.test(UA) && !/Chrome|CriOS|Chromium|Edg|FxiOS|Firefox|OPR|SamsungBrowser/.test(UA),
+  firefox: /Firefox|FxiOS/.test(UA),
+  samsung: /SamsungBrowser/.test(UA),
+};
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone === true;
+function installed() { try { return isStandalone() || localStorage.getItem('zad_installed') === '1'; } catch { return isStandalone(); } }
+function installWay() {
+  if (installEvt) return 'prompt';
+  if (DEV.ios) return DEV.safari ? 'ios' : 'ios-other';
+  if (DEV.mac && DEV.safari) return 'mac-safari';
+  if (DEV.android && DEV.firefox) return 'android-firefox';
+  if (DEV.android) return 'android-menu';
+  if (DEV.firefox) return 'firefox';
+  return null; // Chrome/Edge on a computer offer it themselves when possible
+}
+function updateInstall() {
+  const b = document.getElementById('install'); if (!b) return;
+  b.hidden = installed() || !installWay();
+}
+const STEPS = {
+  ios: ['اضغط زرّ المشاركة <b>⬆︎</b> في أسفل الشاشة (أو أعلاها في الآيباد).', 'اختر <b>«إضافة إلى الشاشة الرئيسية»</b>.', 'اضغط <b>«إضافة»</b>، فيظهر التطبيق بين تطبيقاتك.'],
+  'ios-other': ['التثبيت على الآيفون والآيباد يكون من متصفح <b>سفاري</b>.', 'انسخ الرابط وافتحه في سفاري:<br><b dir="ltr">https://zad.wamdah.ca</b>', 'ثم اضغط زرّ المشاركة ⬆︎ واختر <b>«إضافة إلى الشاشة الرئيسية»</b>.'],
+  'mac-safari': ['من قائمة <b>ملف (File)</b> في أعلى الشاشة اختر <b>«إضافة إلى Dock»</b>.', 'اضغط <b>«إضافة»</b>، فيظهر التطبيق في Dock وفي مجلد التطبيقات.'],
+  'android-menu': ['اضغط زرّ القائمة <b>⋮</b> في أعلى المتصفح.', 'اختر <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b>.', 'اضغط <b>«تثبيت»</b>.'],
+  'android-firefox': ['اضغط زرّ القائمة <b>⋮</b>.', 'اختر <b>«تثبيت»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b>.'],
+  firefox: ['متصفح فايرفوكس على الكمبيوتر لا يثبّت التطبيقات.', 'افتح الرابط في <b>كروم</b> أو <b>إيدج</b>:<br><b dir="ltr">https://zad.wamdah.ca</b>', 'ثم اضغط زرّ «تثبيت التطبيق» الذي سيظهر هنا.'],
+};
+async function doInstall() {
+  const way = installWay();
+  if (way === 'prompt') {
+    installEvt.prompt();
+    const r = await installEvt.userChoice.catch(() => null);
+    installEvt = null;
+    if (r && r.outcome === 'accepted') { try { localStorage.setItem('zad_installed', '1'); } catch {} }
+    updateInstall(); return;
+  }
+  const steps = STEPS[way]; if (!steps) return;
+  const m = modal(`<h3>تثبيت زاد المعلم على جهازك</h3><ol class="isteps">${steps.map((s) => `<li>${s}</li>`).join('')}</ol>
+    <p class="muted small">بعد التثبيت يفتح التطبيق كأي تطبيق آخر، ويعمل بلا إنترنت.</p>
+    <div class="row end"><button class="btn ghost done1">ثبّتُّه بالفعل</button><button class="btn ok1">حسنًا</button></div>`);
+  m.el.querySelector('.ok1').onclick = m.close;
+  m.el.querySelector('.done1').onclick = () => { try { localStorage.setItem('zad_installed', '1'); } catch {} updateInstall(); m.close(); };
+}
 
 VIEWS.account = async () => {
   const m = main(); m.innerHTML = '';
@@ -993,7 +1044,7 @@ VIEWS.account = async () => {
         <details><summary>تغيير كلمة السر</summary><div class="grid3"><label>كلمة السر الحالية<input type="password" name="old" dir="ltr"></label><label>كلمة السر الجديدة<input type="password" name="new" dir="ltr" minlength="6"></label></div></details>
         <div class="row end"><button class="btn">حفظ</button></div></form>
       <div class="card"><h3>البنك على جهازك</h3><p class="muted small">آخر تحديث: ${S.lastSync ? fmtDate(S.lastSync) + ' ' + toArabicDigits(new Date(S.lastSync).toTimeString().slice(0, 5)) : '—'}${S.outbox.length ? ` — ${toArabicDigits(S.outbox.length)} عملية بانتظار الإرسال` : ''}</p>
-        <div class="row wrap"><button class="btn ghost syn">${E(T('sync_now'))}</button><button class="btn ghost exp">${E(T('export_bank'))}</button><label class="btn ghost">${E(T('import_bank'))}<input type="file" class="imp" accept=".zad,application/octet-stream,application/json" hidden></label>${installEvt ? `<button class="btn ghost ins">${E(T('install_app'))}</button>` : ''}</div>
+        <div class="row wrap"><button class="btn ghost syn">${E(T('sync_now'))}</button><button class="btn ghost exp">${E(T('export_bank'))}</button><label class="btn ghost">${E(T('import_bank'))}<input type="file" class="imp" accept=".zad,application/octet-stream,application/json" hidden></label>${!installed() && installWay() ? `<button class="btn ghost ins">${E(T('install_app'))}</button>` : ''}</div>
         <div class="failed"></div></div>
       <div class="card"><h3>تواصل</h3><p>${E(T('contact_text'))}</p>${T('contact_whatsapp') ? `<p><a href="https://wa.me/${E(T('contact_whatsapp').replace(/\D/g, ''))}" target="_blank" rel="noopener">واتساب</a></p>` : ''}</div>
       <div class="row end"><button class="btn ghost danger out">${E(T('logout'))}</button></div></div>`);
@@ -1006,7 +1057,7 @@ VIEWS.account = async () => {
     el.querySelector('.syn').onclick = async () => { await sync(); toast(S.online ? 'تم التحديث' : ERR.offline, S.online ? 'ok' : 'err'); route(); };
     el.querySelector('.exp').onclick = () => exportDialog();
     el.querySelector('.imp').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const n = await importBank(f); toast(`تم فتح الملف: ${count(n, 'سؤال')} جديدة على جهازك`, 'ok'); } catch { toast('هذا ليس ملف بنك صالحًا.', 'err'); } };
-    const ins = el.querySelector('.ins'); if (ins) ins.onclick = async () => { installEvt.prompt(); installEvt = null; };
+    const ins = el.querySelector('.ins'); if (ins) ins.onclick = doInstall;
     el.querySelector('.out').onclick = async () => { await logout(); route(); };
     const fo = await failedOps();
     if (fo.length) {
@@ -1204,6 +1255,8 @@ async function start() {
   $('#logo').addEventListener('click', logoTaps);
   $('#acct').onclick = () => go('#/account');
   $('#sync').onclick = () => sync();
+  $('#install').onclick = doInstall; $('#install span').textContent = T('install_app'); updateInstall();
+  window.matchMedia('(display-mode: standalone)').addEventListener?.('change', updateInstall);
   renderChrome();
   route();
   await sync();

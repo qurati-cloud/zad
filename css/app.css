@@ -338,3 +338,12 @@ details summary { cursor: pointer; }
 .paper .blank { display: inline-block; height: 1px; border-bottom: 1.5px dotted #808080; vertical-align: 0.15em; font-size: 0; color: transparent; margin: 0 3px; cursor: pointer; letter-spacing: 0; }
 .paper .blank.b-s { width: 50px; } .paper .blank.b-m { width: 100px; } .paper .blank.b-l { width: 190px; } .paper .blank.b-xl { width: 330px; }
 .paper .blank:hover { border-bottom-color: var(--gold); }
+
+.installb { display: inline-flex; align-items: center; gap: 6px; border: 0; background: var(--gold); color: #fff; border-radius: 20px; padding: 6px 14px; cursor: pointer; font-weight: 600; white-space: nowrap; }
+.installb svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.installb:hover { background: #b0861f; }
+.isteps { padding-inline-start: 22px; line-height: 2; font-size: 16px; }
+@media (max-width: 520px) { .installb { padding: 6px 10px; font-size: 13px; } .brand img { width: 38px; height: 38px; } #brand-name { font-size: 17px; } .acct { padding: 5px 10px; } }
+
+.sync { white-space: nowrap; }
+@media (max-width: 520px) { .sync.off, .sync.pend { font-size: 0; padding: 0; width: 12px; height: 12px; border-radius: 50%; } }

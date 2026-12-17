@@ -1,5 +1,5 @@
 // زاد المعلم — offline support
-const VERSION = 'zad-202612171256';
+const VERSION = 'zad-202612171303';
 const CORE = [
   './', 'index.html', 'manifest.webmanifest',
   'icons/mark.png', 'assets/basmala.png', 'assets/khair-logo.png', 'icons/logo-small.png', 'icons/favicon.png', 'icons/icon-192.png', 'icons/icon-512.png',

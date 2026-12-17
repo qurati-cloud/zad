@@ -2,7 +2,7 @@
 let lib;
 async function pdfjs() {
   if (!lib) {
-    lib = await import('../vendor/pdfjs/pdf.mjs?v=202612171256');
+    lib = await import('../vendor/pdfjs/pdf.mjs?v=202612171303');
     lib.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.mjs', import.meta.url).href;
   }
   return lib;

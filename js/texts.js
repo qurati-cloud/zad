@@ -1,5 +1,5 @@
 // Every text shown in the app. The admin can change any of them from the admin page.
-import { S } from './store.js?v=202612171256';
+import { S } from './store.js?v=202612171303';
 
 export const GROUPS = [
   ['عام', ['app_name', 'app_tagline', 'announcement', 'contact_whatsapp', 'contact_text', 'footer_text']],
@@ -54,7 +54,7 @@ export const DEFAULTS = {
   login: 'دخول', signup: 'حساب جديد', logout: 'تسجيل الخروج', email: 'البريد الإلكتروني', password: 'كلمة السر', name: 'الاسم', school: 'المدرسة أو المعهد', phone: 'الهاتف',
   login_hint: 'ادخل بحسابك لتضيف أسئلتك وتشارك فيها.',
   signup_hint: 'الحساب مجاني. أسئلتك العامة يراها كل المعلمين، والخاصة لا يراها غيرك.',
-  export_bank: 'تنزيل البنك كملف', import_bank: 'فتح ملف بنك', install_app: 'ثبّت التطبيق على جهازك', sync_now: 'تحديث الآن',
+  export_bank: 'تنزيل البنك كملف', import_bank: 'فتح ملف بنك', install_app: 'تثبيت التطبيق', sync_now: 'تحديث الآن',
   offline_note: 'أنت بلا إنترنت الآن. كل شيء يعمل، وما تحفظه يُرسل تلقائيًا عند عودة الاتصال.',
 };
 
