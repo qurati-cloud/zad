@@ -8,7 +8,16 @@ function open() {
     r.onupgradeneeded = () => {
       for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, s === 'kv' || s === 'files' ? undefined : { keyPath: 'id' });
     };
-    r.onsuccess = () => res(r.result);
+    r.onsuccess = () => {
+      const db = r.result;
+      // a newer version of the app was opened in another tab: let it upgrade, then reload this one
+      db.onversionchange = () => { db.close(); location.reload(); };
+      res(db);
+    };
+    r.onblocked = () => {
+      const m = document.getElementById('main');
+      if (m) m.innerHTML = '<div class="note">نسخة جديدة من التطبيق جاهزة. أغلق صفحات «زاد المعلم» الأخرى المفتوحة، أو حدّثها، ليكتمل التحديث.</div>';
+    };
     r.onerror = () => rej(r.error);
   });
   return dbp;
