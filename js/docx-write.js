@@ -1,5 +1,5 @@
 // Turns a simple HTML element (the exam paper) into a real Word .docx file (right-to-left).
-import { zip } from './zip.js?v=202612171220';
+import { zip } from './zip.js?v=202612171224';
 
 const xe = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const FONT = 'Traditional Arabic';
@@ -67,7 +67,10 @@ export async function htmlToDocx(root, { fontSize = 14 } = {}) {
   function pPr(el, extra = '') {
     const cs = el.getAttribute('style') || '';
     let jc = 'both';
-    if (el.classList.contains('c') || (el.closest && el.closest('.phead')) || /text-align:\s*center/.test(cs) || el.getAttribute('align') === 'center') jc = 'center';
+    const al = el.dataset && el.dataset.align;
+    // in right-to-left paragraphs Word reads "left" as the right edge, and the other way round
+    if (al) jc = { right: 'left', left: 'right', center: 'center' }[al] || 'center';
+    else if (el.classList.contains('c') || (el.closest && el.closest('.phead')) || /text-align:\s*center/.test(cs) || el.getAttribute('align') === 'center') jc = 'center';
     else if (/text-align:\s*left/.test(cs)) jc = 'left';
     const spacing = el.classList.contains('tight') ? '<w:spacing w:before="0" w:after="0"/>' : '<w:spacing w:before="40" w:after="80" w:line="276" w:lineRule="auto"/>';
     const ind = el.dataset && el.dataset.indent ? `<w:ind w:right="${Math.round(parseFloat(el.dataset.indent) * 567)}"/>` : '';

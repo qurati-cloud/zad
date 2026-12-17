@@ -281,3 +281,11 @@ details summary { cursor: pointer; }
 .logobox img { max-width: 100%; max-height: 100%; }
 .schrow { flex-wrap: wrap; }
 .paper .c { text-align: center; }
+
+.paper .editable { outline: 1px dashed transparent; border-radius: 3px; min-width: 30px; display: inline-block; cursor: text; }
+.paper .editable:hover { outline-color: #9fb9a8; }
+.paper .editable:focus { outline: 2px solid var(--gold); background: #fffbea; }
+.paper .plogo { cursor: grab; touch-action: none; max-width: 100%; }
+.inl { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+.inl select, .inl input { width: auto; min-height: 32px; margin: 0; padding: 3px 8px; }
+@media print { .paper .editable { outline: none !important; background: none !important; } }

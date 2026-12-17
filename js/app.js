@@ -1,9 +1,9 @@
-import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171220';
-import { rpc } from './api.js?v=202612171220';
-import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171220';
-import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171220';
-import { readDocx } from './docx-read.js?v=202612171220';
-import { parseExam, QTYPES, detectType } from './parse.js?v=202612171220';
+import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171224';
+import { rpc } from './api.js?v=202612171224';
+import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171224';
+import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171224';
+import { readDocx } from './docx-read.js?v=202612171224';
+import { parseExam, QTYPES, detectType } from './parse.js?v=202612171224';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -417,7 +417,7 @@ VIEWS.exam = async (id) => {
     const blob = await examFile(e);
     if (!blob) { view.innerHTML = `<div class="empty">${E(T('no_file'))}</div>`; return; }
     if ((e.file_type || blob.type || '').includes('pdf')) {
-      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171220'); await renderPdf(blob, view);
+      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171224'); await renderPdf(blob, view);
     } else {
       const r = await readDocx(await blob.arrayBuffer());
       view.innerHTML = `<div class="page qhtml">${sanitize(r.html)}</div>`;
@@ -488,7 +488,7 @@ function importPanel(file, existing = null) {
     try {
       if (isDoc) parsed = parseExam((await readDocx(await file.arrayBuffer())).blocks, file.name);
       else {
-        const { readPdf } = await import('./pdf-read.js?v=202612171220');
+        const { readPdf } = await import('./pdf-read.js?v=202612171224');
         const r = await readPdf(await file.arrayBuffer());
         if (r.scanned) parsed.scanned = true; else parsed = parseExam(r.blocks, file.name);
       }
@@ -522,9 +522,15 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
     <datalist id="lv-${file.lastModified}">${levels().map((l) => `<option value="${E(l)}">`).join('')}</datalist>
   </div>`);
   body.appendChild(form);
-  const sb = subjectBookFields({ subject_id: existing?.subject_id || subj?.id || null, book_id: existing?.book_id || null }); form.querySelector('.sbwrap').appendChild(sb);
+  const topSave = h(`<div class="row end"><button class="btn save-top">${E(T('import_save'))}</button></div>`); body.appendChild(topSave);
+  topSave.querySelector('.save-top').onclick = () => body.querySelector('.sticky-actions .save').click();
+  const last = window.__lastImport || {};
+  const sid = existing?.subject_id || subj?.id || (!meta.subject ? last.subject_id : null) || null;
+  const bid = existing?.book_id || (sid && sid === last.subject_id && !meta.book ? last.book_id : null) || null;
+  const sb = subjectBookFields({ subject_id: sid, book_id: bid }); form.querySelector('.sbwrap').appendChild(sb);
   if (existing) { form.querySelector('.m-file').closest('label').hidden = true; if (!existing.book_id) form.querySelector('.book-warn').hidden = false; else form.querySelector('.book-warn').hidden = true; }
   if (meta.book) sb.setBook(meta.book);
+  if (bid || meta.book) form.querySelector('.book-warn').hidden = !!sb.value().book_id;
   if (!subj && meta.subject) form.querySelector('.sbwrap').appendChild(h(`<div class="muted small">المادة في الملف: «${E(meta.subject)}» — اخترها من القائمة أو أضفها كمادة جديدة.</div>`));
   sb.addEventListener('change', () => { const v = sb.value(); form.querySelector('.book-warn').hidden = !!(v.book_id || v.noBook); });
 
@@ -532,7 +538,7 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
     body.appendChild(h(`<div class="note">${E(parsed.scanned ? T('import_pdf_scanned') : T('import_pdf_note'))}</div>`));
     const det = h('<details class="pdfprev"><summary>عرض ملف PDF الأصلي للمقارنة</summary><div class="docview pdf small"><div class="loading">…</div></div></details>'); body.appendChild(det);
     let shown = false;
-    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171220').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
+    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171224').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
   }
   {
     const total = parsed.questions.reduce((s, q) => s + (+q.marks || 0), 0);
@@ -595,6 +601,7 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
       group_label: String(q.group_label), sort: i, fingerprint: fingerprint(plain(q.body_html) + ' ' + plain(q.stem_html)), is_public: isPublic,
     }));
     await saveImport(exam, qs, exam ? file : null);
+    window.__lastImport = { subject_id: v.subject_id, book_id: v.book_id }; kvSet('lastImport', window.__lastImport);
     if (existing && (existing.book_id !== v.book_id || existing.subject_id !== v.subject_id) && canEdit(existing)) await updateRow('exam', { id: existing.id, subject_id: v.subject_id, book_id: v.book_id });
     body.innerHTML = `<div class="done">✓ ${E(T('import_saved'))}: ${qs.length ? toArabicDigits(qs.length) + ' سؤال' : ''}${exam ? (qs.length ? ' و' : '') + 'الامتحان كاملًا' : ''}. <a href="#/">عرض البنك</a></div>`;
     toast(T('import_saved'), 'ok');
@@ -602,6 +609,7 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
 }
 
 // ================= paper =================
+const HEAD_LABELS = { dept: 'القسم', subject: 'المادة', teacher: 'اسم المعلم', date: 'التاريخ', student: 'اسم الطالب', duration: 'المدّة', book: 'الكتاب', total: 'العلامة القصوى', scope: 'أهداف الامتحان' };
 const schoolList = () => [...S.schools.values()].filter((x) => !x.deleted).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 const schoolOf = (name) => {
   if (!name || !norm(name)) return null;
@@ -642,7 +650,11 @@ VIEWS.paper = () => {
     <div class="schoolrow">
       <div class="logobox">${logo ? `<img src="${E(logo)}" alt="">` : '<span class="muted small">لا شعار</span>'}</div>
       <div class="grow"><label>المؤسسة (المدرسة أو المعهد أو الأكاديمية)<input data-k="school" list="schools-dl" value="${E(H.school || '')}"></label>
-        <div class="row wrap"><label class="btn ghost sm">رفع شعار المؤسسة<input type="file" accept="image/*" class="lg" hidden></label>${PAPER.logo ? '<button class="link rmlogo">الرجوع لشعار المؤسسة</button>' : ''}<span class="muted small">يُحفظ الشعار لكل معلمي المؤسسة نفسها.</span></div></div>
+        <div class="row wrap"><label class="btn ghost sm">رفع شعار المؤسسة<input type="file" accept="image/*" class="lg" hidden></label>${PAPER.logo ? '<button class="link rmlogo">الرجوع لشعار المؤسسة</button>' : ''}<span class="muted small">يُحفظ الشعار لكل معلمي المؤسسة نفسها.</span></div>
+        <div class="row wrap"><label class="inl">مكان الشعار <select class="la"><option value="right">يمين</option><option value="center">وسط</option><option value="left">يسار</option></select></label>
+          <label class="inl">حجم الشعار <input type="range" class="ls2" min="70" max="320" step="10" value="${+H.logoSize || 190}"></label>
+          ${H.labels && Object.keys(H.labels).length ? '<button class="link rstl">إرجاع عناوين الجدول الأصلية</button>' : ''}</div>
+        <div class="muted small">يمكنك الكتابة مباشرة في جدول الورقة بالأسفل لتعديل أي خانة أو عنوان، وسحب الشعار.</div></div>
     </div>
     <datalist id="schools-dl">${schoolList().map((x) => `<option value="${E(x.name)}">`).join('')}</datalist>
     <div class="grid3">
@@ -675,6 +687,10 @@ VIEWS.paper = () => {
     else { PAPER.logo = await readImage(f); if (name) toast('حُفظ الشعار على هذه الورقة. ليُحفظ لكل معلمي المؤسسة، اكتب اسمها نفسه في «حسابي».'); }
     savePaper(); VIEWS.paper();
   };
+  settings.querySelector('.la').value = H.logoAlign || 'center';
+  settings.querySelector('.la').onchange = (e) => { H.logoAlign = e.target.value; savePaper(); drawPaper(); };
+  settings.querySelector('.ls2').oninput = (e) => { H.logoSize = +e.target.value; savePaper(); const im = document.querySelector('#paper .plogo'); if (im) im.style.width = H.logoSize + 'px'; };
+  const rstl = settings.querySelector('.rstl'); if (rstl) rstl.onclick = () => { H.labels = {}; savePaper(); VIEWS.paper(); };
   const rl = settings.querySelector('.rmlogo'); if (rl) rl.onclick = () => { PAPER.logo = null; savePaper(); VIEWS.paper(); };
   const wrap = h('<div class="paperwrap"><div class="paper-items"></div><div class="paper" id="paper"></div></div>'); m.appendChild(wrap);
   $('.pr').onclick = () => { document.body.classList.add('printing'); window.print(); setTimeout(() => document.body.classList.remove('printing'), 500); };
@@ -705,18 +721,23 @@ function paperHtml() {
   const groups = paperGroups();
   const sum = groups.reduce((s, g) => s + g.items.reduce((a, x) => a + (parseFloat(toLatinDigits(String(x.it.marks))) || 0), 0), 0);
   const total = H.total || (sum ? toArabicDigits(sum) : '');
-  const cell = (l, v) => `<td class="lbl c"><b>${E(l)}</b></td><td class="c">${E(v || '')}</td>`;
+  const L = { ...HEAD_LABELS, ...(H.labels || {}) };
+  const cell = (k, v) => `<td class="lbl c"><b data-l="${k}">${E(L[k])}</b></td><td class="c"><span data-h="${k}">${E(v || '')}</span></td>`;
   const logo = paperLogo();
+  const align = H.logoAlign || 'center', size = +H.logoSize || 190;
   let html = '';
   if (PAPER.basmala) html += `<p class="c basm"><img src="assets/basmala.png" alt="${E(T('basmala'))}" style="width:150px"></p>`;
+  const logoCell = logo
+    ? `<p class="tight" data-align="${align}" style="text-align:${align}"><img class="plogo" src="${E(logo)}" style="width:${size}px"></p>`
+    : `<p class="c tight"><b data-h="school">${E(H.school || '')}</b></p>`;
   html += `<table class="phead">
-    <tr><td colspan="2" rowspan="2" class="logo c">${logo ? `<img src="${E(logo)}" style="width:190px">` : H.school ? `<p class="c tight"><b>${E(H.school)}</b></p>` : ''}</td>${cell('القسم', [H.dept, H.level].filter(Boolean).join(' – '))}</tr>
-    <tr>${cell('المادة', H.subject)}</tr>
-    <tr>${cell('اسم المعلم', H.teacher)}${cell('التاريخ', H.date)}</tr>
-    <tr>${cell(T('student_name'), '')}${cell('المدّة', H.duration)}</tr>
-    <tr>${cell('الكتاب', paperBook())}${cell('العلامة القصوى', total)}</tr>
-    <tr><td class="lbl c"><b>أهداف الامتحان</b></td><td colspan="3" class="c">${E(H.scope || '')}</td></tr></table>`;
-  if (H.motto) html += `<p class="c motto"><b>${E(H.motto)}</b></p>`;
+    <tr><td colspan="2" rowspan="2" class="logo">${logoCell}</td>${cell('dept', [H.dept, H.level].filter(Boolean).join(' – '))}</tr>
+    <tr>${cell('subject', H.subject)}</tr>
+    <tr>${cell('teacher', H.teacher)}${cell('date', H.date)}</tr>
+    <tr>${cell('student', H.student)}${cell('duration', H.duration)}</tr>
+    <tr>${cell('book', paperBook())}${cell('total', total)}</tr>
+    <tr><td class="lbl c"><b data-l="scope">${E(L.scope)}</b></td><td colspan="3" class="c"><span data-h="scope">${E(H.scope || '')}</span></td></tr></table>`;
+  html += `<p class="c motto"><b data-h="motto">${E(H.motto || '')}</b></p>`;
   groups.forEach((g, gi) => {
     const gm = g.items.reduce((a, x) => a + (parseFloat(toLatinDigits(String(x.it.marks))) || 0), 0);
     html += `<div class="pq"><p class="qh keep"><u><b>السّؤال ${ordinal(gi)}:</b></u>${gm ? ` <span class="marks">(${toArabicDigits(gm)} علامة)</span>` : ''}</p>`;
@@ -749,6 +770,27 @@ function injectPrefix(html, prefix, suffix) {
 function drawPaper() {
   const paper = $('#paper'); if (!paper) return;
   paper.innerHTML = paperHtml();
+  const H = PAPER.header;
+  paper.querySelectorAll('[data-h],[data-l]').forEach((el) => {
+    el.contentEditable = 'true'; el.classList.add('editable'); el.spellcheck = false;
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } });
+    el.addEventListener('input', () => {
+      const v = el.textContent.trim();
+      if (el.dataset.l) { H.labels = H.labels || {}; H.labels[el.dataset.l] = v || HEAD_LABELS[el.dataset.l]; }
+      else { const k = el.dataset.h; if (k === 'dept') H.level = ''; H[k] = v; const inp = document.querySelector(`.psettings input[data-k="${k}"]`); if (inp) inp.value = v; }
+      kvSet('paper', PAPER);
+    });
+  });
+  const lg = paper.querySelector('.plogo');
+  if (lg) {
+    lg.title = 'اسحب الشعار يمينًا أو يسارًا، أو غيّر حجمه من رأس الورقة';
+    lg.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); const cell = lg.closest('td').getBoundingClientRect();
+      const move = (ev) => { const x = (ev.clientX - cell.left) / cell.width; H.logoAlign = x < 0.36 ? 'left' : x > 0.64 ? 'right' : 'center'; const p = lg.parentElement; p.style.textAlign = H.logoAlign; p.dataset.align = H.logoAlign; };
+      const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); savePaper(); const sel = document.querySelector('.psettings .la'); if (sel) sel.value = H.logoAlign; };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+    });
+  }
   const box = $('.paper-items'); box.innerHTML = '';
   if (!PAPER.items.length) { box.appendChild(h(`<div class="empty">${E(T('paper_empty'))} <a href="#/">${E(T('nav_bank'))}</a></div>`)); return; }
   box.appendChild(h('<div class="pi-head"><span>الأسئلة في الورقة</span><span class="muted small">رتّبها، وحدّد العلامة وعدد أسطر الإجابة</span></div>'));
@@ -774,7 +816,7 @@ function drawPaper() {
 }
 
 async function paperDocx() {
-  const { htmlToDocx } = await import('./docx-write.js?v=202612171220');
+  const { htmlToDocx } = await import('./docx-write.js?v=202612171224');
   const holder = document.createElement('div'); holder.className = 'paper offscreen'; holder.innerHTML = paperHtml();
   document.body.appendChild(holder);
   for (const i of holder.querySelectorAll('img')) {
@@ -1040,6 +1082,7 @@ if ('launchQueue' in window) window.launchQueue.setConsumer(async (p) => { if (p
 async function start() {
   await loadLocal();
   await loadPaper();
+  window.__lastImport = (await kvGet('lastImport')) || {};
   $('#logo').addEventListener('click', logoTaps);
   $('#acct').onclick = () => go('#/account');
   $('#sync').onclick = () => sync();
