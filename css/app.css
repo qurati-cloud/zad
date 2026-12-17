@@ -200,7 +200,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 18px 16px 90px; }
 .paper .pstem { font-weight: 600; }
 .paper .pitem { margin: 4px 0; }
 .paper .pitem p { margin: 2px 0; }
-.paper .lines .line { margin: 0; color: #888; letter-spacing: 1px; overflow: hidden; white-space: nowrap; font-family: var(--ui); font-size: 13px; line-height: 2.1; }
+.paper .lines .line { height: 32px; border-bottom: 1.5px dotted #808080; }
 .paper .pans { background: #f2f8f4; border-inline-start: 3px solid var(--green); padding: 4px 10px; margin: 4px 0; }
 .paper .num { font-weight: 700; }
 .paper.offscreen { position: absolute; left: -10000px; top: 0; width: 800px; }
@@ -334,3 +334,7 @@ details summary { cursor: pointer; }
 .fixrow input { width: 140px; min-height: 34px; padding: 4px 8px; }
 
 .btn.wide { width: 100%; justify-content: center; margin-bottom: 10px; }
+
+.paper .blank { display: inline-block; height: 1px; border-bottom: 1.5px dotted #808080; vertical-align: 0.15em; font-size: 0; color: transparent; margin: 0 3px; cursor: pointer; letter-spacing: 0; }
+.paper .blank.b-s { width: 50px; } .paper .blank.b-m { width: 100px; } .paper .blank.b-l { width: 190px; } .paper .blank.b-xl { width: 330px; }
+.paper .blank:hover { border-bottom-color: var(--gold); }

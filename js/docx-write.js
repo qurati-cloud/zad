@@ -1,5 +1,5 @@
 // Turns a simple HTML element (the exam paper) into a real Word .docx file (right-to-left).
-import { zip } from './zip.js?v=202612171254';
+import { zip } from './zip.js?v=202612171256';
 
 const xe = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -66,6 +66,10 @@ export async function htmlToDocx(root, { fontSize = 14, font = 'Traditional Arab
       if (n.classList.contains('no-docx')) continue;
       if (tag === 'br') { out += '<w:r><w:br/></w:r>'; continue; }
       if (tag === 'img') { out += await imageRun(n); continue; }
+      if (n.classList.contains('blank')) {
+        const len = n.classList.contains('b-s') ? 12 : n.classList.contains('b-l') ? 46 : n.classList.contains('b-xl') ? 80 : 24;
+        out += textRun(' ' + '.'.repeat(len) + ' ', { size: 20, color: '808080' }); continue;
+      }
       const s2 = { ...st };
       if (tag === 'b' || tag === 'strong' || n.classList.contains('b')) s2.b = true;
       if (tag === 'i' || tag === 'em') s2.i = true;
@@ -91,7 +95,7 @@ export async function htmlToDocx(root, { fontSize = 14, font = 'Traditional Arab
 
   function pPr(el, extra = '') {
     const cs = el.getAttribute('style') || '';
-    let jc = 'both';
+    let jc = null; // default: start of the line (right in Arabic), no stretched letters
     // in right-to-left paragraphs Word reads "left" as the right edge, and the other way round
     const map = (a) => (rtl ? { right: 'left', left: 'right', center: 'center', justify: 'both', start: 'left', end: 'right' } : { right: 'right', left: 'left', center: 'center', justify: 'both', start: 'left', end: 'right' })[a];
     const al = (el.dataset && el.dataset.align) || (el.style && el.style.textAlign) || '';
@@ -99,7 +103,7 @@ export async function htmlToDocx(root, { fontSize = 14, font = 'Traditional Arab
     else if (el.classList.contains('c') || (el.closest && el.closest('.phead')) || /text-align:\s*center/.test(cs) || el.getAttribute('align') === 'center') jc = 'center';
     const spacing = el.classList.contains('tight') ? '<w:spacing w:before="0" w:after="0"/>' : '<w:spacing w:before="40" w:after="80" w:line="276" w:lineRule="auto"/>';
     const ind = el.dataset && el.dataset.indent ? `<w:ind w:right="${Math.round(parseFloat(el.dataset.indent) * 567)}"/>` : '';
-    return `<w:pPr>${BIDI}${spacing}${ind}<w:jc w:val="${jc}"/>${extra}</w:pPr>`;
+    return `<w:pPr>${BIDI}${spacing}${ind}${jc ? `<w:jc w:val="${jc}"/>` : ''}${extra}</w:pPr>`;
   }
 
   async function blocks(el, st) {
@@ -119,7 +123,9 @@ export async function htmlToDocx(root, { fontSize = 14, font = 'Traditional Arab
         const s2 = { ...st }; if (/^h[1-4]$/.test(tag)) { s2.b = true; s2.size = tag === 'h1' ? SZ + 8 : SZ + 2; }
         if (n.classList.contains('lines')) {
           const k = parseInt(n.dataset.n || '0', 10);
-          for (let i = 0; i < k; i++) out += `<w:p>${pPr(n)}${textRun('.'.repeat(95), { size: SZ - 4 })}</w:p>`;
+          // full-width dotted answer lines, all the same
+          const bd = '<w:pBdr><w:bottom w:val="dotted" w:sz="8" w:space="1" w:color="808080"/><w:between w:val="dotted" w:sz="8" w:space="1" w:color="808080"/></w:pBdr>';
+          for (let i = 0; i < k; i++) out += `<w:p><w:pPr>${BIDI}${bd}<w:spacing w:before="0" w:after="0" w:line="480" w:lineRule="exact"/></w:pPr></w:p>`;
         } else if (tag === 'table') out += await table(n, s2);
         else if (tag === 'p' || /^h[1-4]$/.test(tag) || (tag === 'div' && ![...n.children].some(isBlock))) {
           const pageBreak = n.classList.contains('page-break') ? '<w:pageBreakBefore/>' : '';

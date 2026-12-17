@@ -1,10 +1,10 @@
-import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171254';
-import { rpc } from './api.js?v=202612171254';
-import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171254';
-import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171254';
-import { makeToolbar, loadWebFonts, fontCss } from './toolbar.js?v=202612171254';
-import { readDocx } from './docx-read.js?v=202612171254';
-import { parseExam, QTYPES, detectType } from './parse.js?v=202612171254';
+import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171256';
+import { rpc } from './api.js?v=202612171256';
+import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171256';
+import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171256';
+import { makeToolbar, loadWebFonts, fontCss } from './toolbar.js?v=202612171256';
+import { readDocx } from './docx-read.js?v=202612171256';
+import { parseExam, QTYPES, detectType } from './parse.js?v=202612171256';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -467,7 +467,7 @@ VIEWS.exam = async (id) => {
     const blob = await examFile(e);
     if (!blob) { view.innerHTML = `<div class="empty">${E(T('no_file'))}</div>`; return; }
     if ((e.file_type || blob.type || '').includes('pdf')) {
-      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171254'); await renderPdf(blob, view);
+      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171256'); await renderPdf(blob, view);
     } else {
       const r = await readDocx(await blob.arrayBuffer());
       view.innerHTML = `<div class="page qhtml">${sanitize(r.html)}</div>`;
@@ -538,7 +538,7 @@ function importPanel(file, existing = null) {
     try {
       if (isDoc) parsed = parseExam((await readDocx(await file.arrayBuffer())).blocks, file.name);
       else {
-        const { readPdf } = await import('./pdf-read.js?v=202612171254');
+        const { readPdf } = await import('./pdf-read.js?v=202612171256');
         const r = await readPdf(await file.arrayBuffer());
         if (r.scanned) parsed.scanned = true; else parsed = parseExam(r.blocks, file.name);
       }
@@ -585,7 +585,7 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
     body.appendChild(h(`<div class="note">${E(parsed.scanned ? T('import_pdf_scanned') : T('import_pdf_note'))}</div>`));
     const det = h('<details class="pdfprev"><summary>عرض ملف PDF الأصلي للمقارنة</summary><div class="docview pdf small"><div class="loading">…</div></div></details>'); body.appendChild(det);
     let shown = false;
-    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171254').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
+    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171256').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
   }
   {
     const total = parsed.questions.reduce((s, q) => s + (+q.marks || 0), 0);
@@ -828,18 +828,23 @@ function paperHtml() {
     let lastStem = null;
     const multi = g.items.length > 1;
     g.items.forEach(({ it, q }, k) => {
-      if (q.stem_html && plain(q.stem_html).trim() && q.stem_html !== lastStem) { html += `<div class="pstem" data-r="s:${q.id}">${OV('s:' + q.id) ?? sanitize(q.stem_html)}</div>`; lastStem = q.stem_html; }
+      if (q.stem_html && plain(q.stem_html).trim() && q.stem_html !== lastStem) { html += `<div class="pstem" data-r="s:${q.id}">${blanks(OV('s:' + q.id) ?? sanitize(q.stem_html))}</div>`; lastStem = q.stem_html; }
       const mk = parseFloat(toLatinDigits(String(it.marks)));
       const label = multi ? `<b>${toArabicDigits(k + 1)}.</b> ` : '';
-      const body = sanitize(q.body_html);
-      html += `<div class="pitem" data-r="q:${q.id}">${OV('q:' + q.id) ?? injectPrefix(body, label, multi && mk ? ` <span class="marks">(${toArabicDigits(mk)})</span>` : '')}</div>`;
-      if (+it.lines > 0) html += `<div class="lines" data-n="${+it.lines}">${Array.from({ length: +it.lines }, () => '<p class="line tight">' + '.'.repeat(95) + '</p>').join('')}</div>`;
+      const body = blanks(sanitize(q.body_html));
+      html += `<div class="pitem" data-r="q:${q.id}">${blanks(OV('q:' + q.id) ?? injectPrefix(body, label, multi && mk ? ` <span class="marks">(${toArabicDigits(mk)})</span>` : ''))}</div>`;
+      if (+it.lines > 0) html += `<div class="lines" data-n="${+it.lines}">${'<div class="line"></div>'.repeat(+it.lines)}</div>`;
       if (PAPER.answers && q.answer_html) html += `<div class="pans"><b>الإجابة:</b> ${sanitize(q.answer_html)}</div>`;
     });
     html += '</div>';
   });
   if (!groups.length) html += `<p class="c muted no-docx">${E(T('paper_empty'))}</p>`;
   return html;
+}
+// every answer blank looks the same; its length can be changed by clicking it
+function blanks(html) {
+  return html.replace(/<span class="blank( b-(?:s|m|l|xl))?">[^<]*<\/span>/g, (m, c) => `<span class="blank${c || ' b-m'}">&nbsp;</span>`)
+    .replace(/(?:[.…]\s*){6,}/g, '<span class="blank b-m">&nbsp;</span>');
 }
 // put the number before the first paragraph's text and marks after it
 function injectPrefix(html, prefix, suffix) {
@@ -878,6 +883,13 @@ function drawPaper() {
     const single = /^[hl]:/.test(el.dataset.r);
     if (single) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } });
     el.addEventListener('input', () => paperEdited(el));
+    el.querySelectorAll('.blank').forEach((b) => { b.contentEditable = 'false'; b.title = 'اضغط لتغيير طول الفراغ'; });
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('.blank'); if (!b) return;
+      const order = ['b-s', 'b-m', 'b-l', 'b-xl']; const cur = order.findIndex((c) => b.classList.contains(c));
+      b.classList.remove(...order); b.classList.add(order[(cur + 1) % order.length]);
+      paperEdited(el);
+    });
   });
   const lg = paper.querySelector('.plogo');
   if (lg) {
@@ -921,7 +933,7 @@ function drawPaper() {
 }
 
 async function paperDocx() {
-  const { htmlToDocx } = await import('./docx-write.js?v=202612171254');
+  const { htmlToDocx } = await import('./docx-write.js?v=202612171256');
   const holder = document.createElement('div'); holder.className = 'paper offscreen'; holder.innerHTML = paperHtml(); applyPaperStyle(holder);
   document.body.appendChild(holder);
   for (const i of holder.querySelectorAll('img')) {

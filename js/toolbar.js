@@ -65,6 +65,7 @@ export function makeToolbar(root, opts) {
       <div class="dd color" title="لون النص"><button class="ddb"><span class="cA">A</span><span class="cbar"></span><i>▾</i></button></div>
       <div class="dd hil" title="لون التظليل"><button class="ddb"><span class="hlA">ab</span><span class="cbar hl"></span><i>▾</i></button></div></div>
     <div class="wgroup"><button class="wb al" data-al="right" title="محاذاة لليمين">${alIcon('right')}</button><button class="wb al" data-al="center" title="توسيط">${alIcon('center')}</button><button class="wb al" data-al="left" title="محاذاة لليسار">${alIcon('left')}</button><button class="wb al" data-al="justify" title="ضبط">${alIcon('justify')}</button></div>
+    <div class="wgroup"><button class="wb blankb" title="إدراج فراغ للإجابة (اضغط على الفراغ لتغيير طوله)">⋯⋯</button></div>
     <div class="wgroup"><button class="wb dir" data-dir="rtl" title="الورقة من اليمين إلى اليسار">¶◂</button><button class="wb dir" data-dir="ltr" title="الورقة من اليسار إلى اليمين">▸¶</button></div>
     <div class="wgroup"><button class="wb" data-cmd="undo" title="تراجع">↶</button><button class="wb" data-cmd="redo" title="إعادة">↷</button><button class="wb" data-cmd="removeFormat" title="مسح التنسيق">⌫</button></div>
     <div class="whint">ظلّل نصًا ثم اختر، أو اختر دون تظليل ليتغيّر خط الورقة كلها.</div>`;
@@ -156,6 +157,9 @@ export function makeToolbar(root, opts) {
     const cmd = { right: 'justifyRight', center: 'justifyCenter', left: 'justifyLeft', justify: 'justifyFull' }[b.dataset.al];
     if (!exec(cmd)) toast('ضع المؤشر في الفقرة التي تريد محاذاتها');
   }));
+  bar.querySelector('.blankb').addEventListener('click', () => {
+    if (!exec('insertHTML', '<span class="blank b-m" contenteditable="false">&nbsp;</span>&nbsp;')) toast('ضع المؤشر حيث تريد الفراغ');
+  });
   bar.querySelectorAll('.dir').forEach((b) => b.addEventListener('click', () => { opts.setStyle({ dir: b.dataset.dir }); refresh(); }));
 
   function toast(msg) { if (opts.toast) opts.toast(msg); }
@@ -170,7 +174,10 @@ export function makeToolbar(root, opts) {
     bar.querySelector('.font .v').textContent = fontName;
     bar.querySelector('.font .v').style.fontFamily = fontCss(fontName);
     bar.querySelector('.size .v').textContent = currentSize();
-    bar.querySelectorAll('.dir').forEach((b) => b.classList.toggle('on', b.dataset.dir === (s.dir || 'rtl')));
+    bar.querySelector('.blankb').addEventListener('click', () => {
+    if (!exec('insertHTML', '<span class="blank b-m" contenteditable="false">&nbsp;</span>&nbsp;')) toast('ضع المؤشر حيث تريد الفراغ');
+  });
+  bar.querySelectorAll('.dir').forEach((b) => b.classList.toggle('on', b.dataset.dir === (s.dir || 'rtl')));
     if (!hasSel() && s.color) bar.querySelector('.cbar').style.background = s.color;
   }
   refresh();
