@@ -2,7 +2,7 @@
 let lib;
 async function pdfjs() {
   if (!lib) {
-    lib = await import('../vendor/pdfjs/pdf.mjs?v=202612171229');
+    lib = await import('../vendor/pdfjs/pdf.mjs?v=202612171233');
     lib.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.mjs', import.meta.url).href;
   }
   return lib;
@@ -31,7 +31,8 @@ const mirror = (s) => (/[\u0600-\u06FF]/.test(s) ? s.replace(/[()\[\]{}<>«»]/g
 function clean(s) {
   return s.normalize('NFKC')
     .replace(/\s+([\u064B-\u065F\u0670])/g, '$1')
-    .replace(/[\u200c-\u200f\u202a-\u202e\uE000-\uF8FF\uFFFD\u0000-\u001F]/g, '')
+    .replace(/[\u200c-\u200f\u202a-\u202e\u0000-\u001F]/g, '')
+    .replace(/\u0640/g, '')
     .replace(/[ \t]+/g, ' ').trim();
 }
 

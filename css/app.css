@@ -322,3 +322,11 @@ details summary { cursor: pointer; }
 @media print { .wbar { display: none !important; } }
 @media (max-width: 900px) { .wbar { top: 58px; } .font .ddb { width: 130px; } }
 .paper div.editable { display: block; }
+
+.fixbox { border: 1px solid #f0c98a; background: #fff8ec; border-radius: 10px; padding: 10px 12px; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
+.fixhead { display: flex; flex-direction: column; gap: 2px; color: #6b4a00; }
+.fixrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.oddch { font: 700 20px/1 var(--ui); background: #ffe1e1; color: #b3261e; border-radius: 6px; padding: 4px 10px; direction: ltr; }
+.fixrow .ex { font-family: var(--txt); font-size: 17px; }
+.fixrow mark { background: #ffe1e1; color: #b3261e; }
+.fixrow input { width: 140px; min-height: 34px; padding: 4px 8px; }

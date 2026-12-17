@@ -1,10 +1,10 @@
-import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171229';
-import { rpc } from './api.js?v=202612171229';
-import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171229';
-import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171229';
-import { makeToolbar, loadWebFonts, fontCss } from './toolbar.js?v=202612171229';
-import { readDocx } from './docx-read.js?v=202612171229';
-import { parseExam, QTYPES, detectType } from './parse.js?v=202612171229';
+import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171233';
+import { rpc } from './api.js?v=202612171233';
+import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171233';
+import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171233';
+import { makeToolbar, loadWebFonts, fontCss } from './toolbar.js?v=202612171233';
+import { readDocx } from './docx-read.js?v=202612171233';
+import { parseExam, QTYPES, detectType } from './parse.js?v=202612171233';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -68,6 +68,28 @@ const sanitize = (html) => {
   d.querySelectorAll('*').forEach((el) => { for (const a of [...el.attributes]) { if (/^on/i.test(a.name) || (a.name === 'src' && !/^data:image\//.test(a.value)) || a.name === 'href') el.removeAttribute(a.name); } });
   return d.innerHTML;
 };
+
+// ===== odd letters left by some PDF fonts =====
+function oddChars(text) {
+  const map = new Map();
+  for (const w of text.split(/\s+/)) {
+    if (!/[\u0600-\u06FF]/.test(w)) continue;
+    for (const ch of new Set(Array.from(w))) {
+      if (/[A-Za-z\uE000-\uF8FF\uFFFD]/.test(ch)) {
+        const o = map.get(ch) || { ch, show: /[\uE000-\uF8FF\uFFFD]/.test(ch) ? '□' : ch, count: 0, examples: [] };
+        o.count++; if (o.examples.length < 3 && !o.examples.includes(w)) o.examples.push(w);
+        map.set(ch, o);
+      }
+    }
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count);
+}
+function replaceText(html, from, to) {
+  const d = document.createElement('div'); d.innerHTML = html;
+  const w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) if (n.nodeValue.includes(from)) n.nodeValue = n.nodeValue.split(from).join(to);
+  return d.innerHTML;
+}
 
 // ================= paper (exam builder) state =================
 let PAPER = null;
@@ -418,7 +440,7 @@ VIEWS.exam = async (id) => {
     const blob = await examFile(e);
     if (!blob) { view.innerHTML = `<div class="empty">${E(T('no_file'))}</div>`; return; }
     if ((e.file_type || blob.type || '').includes('pdf')) {
-      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171229'); await renderPdf(blob, view);
+      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171233'); await renderPdf(blob, view);
     } else {
       const r = await readDocx(await blob.arrayBuffer());
       view.innerHTML = `<div class="page qhtml">${sanitize(r.html)}</div>`;
@@ -489,7 +511,7 @@ function importPanel(file, existing = null) {
     try {
       if (isDoc) parsed = parseExam((await readDocx(await file.arrayBuffer())).blocks, file.name);
       else {
-        const { readPdf } = await import('./pdf-read.js?v=202612171229');
+        const { readPdf } = await import('./pdf-read.js?v=202612171233');
         const r = await readPdf(await file.arrayBuffer());
         if (r.scanned) parsed.scanned = true; else parsed = parseExam(r.blocks, file.name);
       }
@@ -539,12 +561,13 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
     body.appendChild(h(`<div class="note">${E(parsed.scanned ? T('import_pdf_scanned') : T('import_pdf_note'))}</div>`));
     const det = h('<details class="pdfprev"><summary>عرض ملف PDF الأصلي للمقارنة</summary><div class="docview pdf small"><div class="loading">…</div></div></details>'); body.appendChild(det);
     let shown = false;
-    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171229').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
+    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171233').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
   }
   {
     const total = parsed.questions.reduce((s, q) => s + (+q.marks || 0), 0);
     body.appendChild(h(`<div class="isum">وجدتُ <b>${toArabicDigits(parsed.questions.length)}</b> سؤالًا${total ? ` بمجموع <b>${toArabicDigits(total)}</b> علامة` : ''}${meta.total_n && total && total !== meta.total_n ? ` <span class="warn">(العلامة القصوى في الملف ${toArabicDigits(meta.total_n)})</span>` : ''}. راجعها وعدّل ما يلزم:</div>`));
     if (!parsed.questions.length) body.appendChild(h('<div class="note">لم أجد أسئلة مفصولة في هذا الملف. سيُحفظ الامتحان كاملًا، ويمكنك إضافة أسئلته يدويًا.</div>'));
+    const fixBox = h('<div class="fixbox" hidden></div>'); body.appendChild(fixBox);
     const qlist = h('<div class="iqs"></div>'); body.appendChild(qlist);
     const drawQs = () => {
       qlist.innerHTML = '';
@@ -576,6 +599,23 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
       });
     };
     drawQs();
+    // letters the PDF font did not encode properly show up as Latin letters or empty boxes inside Arabic words
+    const drawFix = () => {
+      const odd = oddChars(parsed.questions.map((q) => plain(q.stem_html) + ' ' + plain(q.body_html)).join(' '));
+      fixBox.hidden = !odd.length; if (!odd.length) { fixBox.innerHTML = ''; return; }
+      fixBox.innerHTML = `<div class="fixhead"><b>حروف لم تُقرأ صحيحًا من ملف PDF</b><span class="muted small">بعض الخطوط تحفظ حرفين متصلين (مثل «با» و«به») برمز واحد. اكتب الحروف الصحيحة مرة واحدة، فتُصحَّح في كل الأسئلة.</span></div>`;
+      for (const o of odd) {
+        const row = h(`<div class="fixrow"><span class="oddch">${E(o.show)}</span><span class="ex">${o.examples.map((w) => E(w).replace(E(o.ch), `<mark>${E(o.show)}</mark>`)).join('، ')}</span><span class="muted small">(${toArabicDigits(o.count)} مرة)</span><input placeholder="الصحيح، مثل: با"><button class="btn sm">تصحيح الكل</button></div>`);
+        row.querySelector('button').onclick = () => {
+          const to = row.querySelector('input').value.trim();
+          if (!to && !confirm('حذف هذا الرمز من كل الأسئلة؟')) return;
+          for (const q of parsed.questions) { q.body_html = replaceText(q.body_html, o.ch, to); if (q.stem_html) q.stem_html = replaceText(q.stem_html, o.ch, to); }
+          drawQs(); drawFix(); toast('تم التصحيح في كل الأسئلة', 'ok');
+        };
+        fixBox.appendChild(row);
+      }
+    };
+    drawFix();
   }
   const actions = h(`<div class="row end sticky-actions"><button class="btn big save">${E(T('import_save'))}</button></div>`);
   body.appendChild(actions);
@@ -850,7 +890,7 @@ function drawPaper() {
 }
 
 async function paperDocx() {
-  const { htmlToDocx } = await import('./docx-write.js?v=202612171229');
+  const { htmlToDocx } = await import('./docx-write.js?v=202612171233');
   const holder = document.createElement('div'); holder.className = 'paper offscreen'; holder.innerHTML = paperHtml(); applyPaperStyle(holder);
   document.body.appendChild(holder);
   for (const i of holder.querySelectorAll('img')) {

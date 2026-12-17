@@ -18,6 +18,12 @@ export const FONTS = [
   { name: 'Reem Kufi', css: "'Reem Kufi', sans-serif", web: 'Reem+Kufi:wght@400;700' },
   { name: 'El Messiri', css: "'El Messiri', sans-serif", web: 'El+Messiri:wght@400;700' },
   { name: 'Aref Ruqaa', css: "'Aref Ruqaa', serif", web: 'Aref+Ruqaa:wght@400;700' },
+  { name: 'Droid Arabic Naskh', css: "'Droid Arabic Naskh', serif", local: true },
+  { name: 'Droid Sans Arabic', css: "'Droid Sans Arabic', sans-serif", local: true },
+  { name: 'Ferdaos', css: "'Ferdaos', serif", local: true },
+  { name: 'Hayah', css: "'Hayah', serif", local: true },
+  { name: 'Muslimah', css: "'Muslimah', serif", local: true },
+  { name: 'AlRai Media', css: "'AlRai Media', sans-serif", local: true },
   { name: 'Arial', css: 'Arial, sans-serif' },
   { name: 'Times New Roman', css: "'Times New Roman', serif" },
 ];
@@ -31,6 +37,8 @@ export function loadWebFonts() {
   const fam = FONTS.filter((f) => f.web).map((f) => 'family=' + f.web).join('&');
   const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `https://fonts.googleapis.com/css2?${fam}&display=swap`;
   document.head.appendChild(l);
+  const l2 = document.createElement('link'); l2.rel = 'stylesheet'; l2.href = new URL('../fonts/fonts.css', import.meta.url).href;
+  document.head.appendChild(l2);
 }
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
