@@ -1,16 +1,32 @@
 // Turns a simple HTML element (the exam paper) into a real Word .docx file (right-to-left).
-import { zip } from './zip.js?v=202612171224';
+import { zip } from './zip.js?v=202612171229';
 
 const xe = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const FONT = 'Traditional Arabic';
 
-export async function htmlToDocx(root, { fontSize = 14 } = {}) {
+const cssFont = (v) => (v || '').split(',')[0].replace(/["']/g, '').trim();
+function cssColor(v) {
+  if (!v) return null;
+  let m = v.match(/^#([0-9a-f]{6})$/i); if (m) return m[1].toUpperCase();
+  m = v.match(/^#([0-9a-f]{3})$/i); if (m) return m[1].split('').map((c) => c + c).join('').toUpperCase();
+  m = v.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/); if (m) return [m[1], m[2], m[3]].map((x) => (+x).toString(16).padStart(2, '0')).join('').toUpperCase();
+  return null;
+}
+function cssSizePt(v) {
+  if (!v) return null; const n = parseFloat(v); if (!n) return null;
+  if (/pt$/.test(v)) return n; if (/px$/.test(v)) return n * 0.75; if (/em$/.test(v)) return null;
+  return null;
+}
+
+export async function htmlToDocx(root, { fontSize = 14, font = 'Traditional Arabic', rtl = true } = {}) {
+  const FONT = font || 'Traditional Arabic';
+  const BIDI = rtl ? '<w:bidi/>' : '';
   const media = []; // {name, data, rid, ext}
   let ridN = 10, imgN = 1;
   const SZ = Math.round(fontSize * 2);
 
   function runProps(st) {
-    let p = `<w:rFonts w:ascii="${FONT}" w:hAnsi="${FONT}" w:cs="${FONT}"/>`;
+    const F = st.font || FONT;
+    let p = `<w:rFonts w:ascii="${F}" w:hAnsi="${F}" w:cs="${F}"/>`;
     if (st.b) p += '<w:b/><w:bCs/>';
     if (st.i) p += '<w:i/><w:iCs/>';
     if (st.u) p += '<w:u w:val="single"/>';
@@ -18,7 +34,7 @@ export async function htmlToDocx(root, { fontSize = 14 } = {}) {
     const sz = st.size || SZ; p += `<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>`;
     if (st.sup) p += '<w:vertAlign w:val="superscript"/>';
     if (st.sub) p += '<w:vertAlign w:val="subscript"/>';
-    p += '<w:rtl/>';
+    if (rtl) p += '<w:rtl/>';
     return `<w:rPr>${p}</w:rPr>`;
   }
   const textRun = (t, st) => (t ? `<w:r>${runProps(st)}<w:t xml:space="preserve">${xe(t)}</w:t></w:r>` : '');
@@ -57,6 +73,14 @@ export async function htmlToDocx(root, { fontSize = 14 } = {}) {
       if (tag === 'sub') s2.sub = true;
       if (n.classList.contains('marks')) s2.b = true;
       if (n.dataset && n.dataset.size) s2.size = Math.round(parseFloat(n.dataset.size) * 2);
+      const css = n.style || {};
+      if (css.fontFamily) s2.font = cssFont(css.fontFamily);
+      const pt = cssSizePt(css.fontSize); if (pt) s2.size = Math.round(pt * 2);
+      const col = cssColor(css.color); if (col) s2.color = col;
+      if (css.fontWeight === 'bold' || +css.fontWeight >= 600) s2.b = true;
+      if (css.fontStyle === 'italic') s2.i = true;
+      if ((css.textDecoration || css.textDecorationLine || '').includes('underline')) s2.u = true;
+      if (tag === 'font') { if (n.getAttribute('face')) s2.font = cssFont(n.getAttribute('face')); const c2 = cssColor(n.getAttribute('color')); if (c2) s2.color = c2; }
       out += await inlineRuns(n, s2);
     }
     return out;
@@ -67,14 +91,14 @@ export async function htmlToDocx(root, { fontSize = 14 } = {}) {
   function pPr(el, extra = '') {
     const cs = el.getAttribute('style') || '';
     let jc = 'both';
-    const al = el.dataset && el.dataset.align;
     // in right-to-left paragraphs Word reads "left" as the right edge, and the other way round
-    if (al) jc = { right: 'left', left: 'right', center: 'center' }[al] || 'center';
+    const map = (a) => (rtl ? { right: 'left', left: 'right', center: 'center', justify: 'both', start: 'left', end: 'right' } : { right: 'right', left: 'left', center: 'center', justify: 'both', start: 'left', end: 'right' })[a];
+    const al = (el.dataset && el.dataset.align) || (el.style && el.style.textAlign) || '';
+    if (al && map(al)) jc = map(al);
     else if (el.classList.contains('c') || (el.closest && el.closest('.phead')) || /text-align:\s*center/.test(cs) || el.getAttribute('align') === 'center') jc = 'center';
-    else if (/text-align:\s*left/.test(cs)) jc = 'left';
     const spacing = el.classList.contains('tight') ? '<w:spacing w:before="0" w:after="0"/>' : '<w:spacing w:before="40" w:after="80" w:line="276" w:lineRule="auto"/>';
     const ind = el.dataset && el.dataset.indent ? `<w:ind w:right="${Math.round(parseFloat(el.dataset.indent) * 567)}"/>` : '';
-    return `<w:pPr><w:bidi/>${spacing}${ind}<w:jc w:val="${jc}"/>${extra}</w:pPr>`;
+    return `<w:pPr>${BIDI}${spacing}${ind}<w:jc w:val="${jc}"/>${extra}</w:pPr>`;
   }
 
   async function blocks(el, st) {
@@ -124,7 +148,7 @@ export async function htmlToDocx(root, { fontSize = 14 } = {}) {
     const borderless = tbl.classList.contains('plain');
     const bd = borderless ? 'nil' : 'single';
     const total = 9600; const colW = Math.floor(total / Math.max(1, maxCols));
-    let x = `<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:top w:val="${bd}" w:sz="6"/><w:left w:val="${bd}" w:sz="6"/><w:bottom w:val="${bd}" w:sz="6"/><w:right w:val="${bd}" w:sz="6"/><w:insideH w:val="${bd}" w:sz="6"/><w:insideV w:val="${bd}" w:sz="6"/></w:tblBorders><w:tblLayout w:type="autofit"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>`;
+    let x = `<w:tbl><w:tblPr>${rtl ? '<w:bidiVisual/>' : ''}<w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:top w:val="${bd}" w:sz="6"/><w:left w:val="${bd}" w:sz="6"/><w:bottom w:val="${bd}" w:sz="6"/><w:right w:val="${bd}" w:sz="6"/><w:insideH w:val="${bd}" w:sz="6"/><w:insideV w:val="${bd}" w:sz="6"/></w:tblBorders><w:tblLayout w:type="autofit"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>`;
     for (let i = 0; i < maxCols; i++) x += `<w:gridCol w:w="${colW}"/>`;
     x += '</w:tblGrid>';
     for (let r = 0; r < grid.length; r++) {
@@ -144,15 +168,15 @@ export async function htmlToDocx(root, { fontSize = 14 } = {}) {
       }
       x += '</w:tr>';
     }
-    x += '</w:tbl><w:p><w:pPr><w:bidi/><w:spacing w:before="0" w:after="0"/></w:pPr></w:p>';
+    x += `</w:tbl><w:p><w:pPr>${BIDI}<w:spacing w:before="0" w:after="0"/></w:pPr></w:p>`;
     return x;
   }
 
   const body = await blocks(root, {});
   const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="850" w:header="400" w:footer="400" w:gutter="0"/><w:bidi/></w:sectPr></w:body></w:document>`;
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="850" w:header="400" w:footer="400" w:gutter="0"/>${BIDI}</w:sectPr></w:body></w:document>`;
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${FONT}" w:hAnsi="${FONT}" w:cs="${FONT}" w:eastAsia="${FONT}"/><w:sz w:val="${SZ}"/><w:szCs w:val="${SZ}"/><w:lang w:val="ar-SA" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:bidi/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:bidi/></w:pPr></w:style></w:styles>`;
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${FONT}" w:hAnsi="${FONT}" w:cs="${FONT}" w:eastAsia="${FONT}"/><w:sz w:val="${SZ}"/><w:szCs w:val="${SZ}"/><w:lang w:val="ar-SA" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>${BIDI}</w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr>${BIDI}</w:pPr></w:style></w:styles>`;
   let rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`;
   for (const m of media) rels += `<Relationship Id="${m.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.name}"/>`;
   rels += '</Relationships>';

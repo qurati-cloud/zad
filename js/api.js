@@ -1,4 +1,4 @@
-import { SUPA_URL, SUPA_KEY, BUCKET } from './config.js?v=202612171224';
+import { SUPA_URL, SUPA_KEY, BUCKET } from './config.js?v=202612171229';
 
 const H = { apikey: SUPA_KEY, Authorization: 'Bearer ' + SUPA_KEY };
 
