@@ -1,7 +1,7 @@
 // App state, offline storage and sync with the server
-import { idb } from './db.js?v=202612171246';
-import { rpc, upload, download, ApiError } from './api.js?v=202612171246';
-import { uuid } from './text.js?v=202612171246';
+import { idb } from './db.js?v=202612171254';
+import { rpc, upload, download, ApiError } from './api.js?v=202612171254';
+import { uuid } from './text.js?v=202612171254';
 
 export const S = {
   token: null, me: null, since: null, texts: {},

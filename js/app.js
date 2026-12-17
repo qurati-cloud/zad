@@ -1,10 +1,10 @@
-import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171246';
-import { rpc } from './api.js?v=202612171246';
-import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171246';
-import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171246';
-import { makeToolbar, loadWebFonts, fontCss } from './toolbar.js?v=202612171246';
-import { readDocx } from './docx-read.js?v=202612171246';
-import { parseExam, QTYPES, detectType } from './parse.js?v=202612171246';
+import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171254';
+import { rpc } from './api.js?v=202612171254';
+import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171254';
+import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171254';
+import { makeToolbar, loadWebFonts, fontCss } from './toolbar.js?v=202612171254';
+import { readDocx } from './docx-read.js?v=202612171254';
+import { parseExam, QTYPES, detectType } from './parse.js?v=202612171254';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -345,7 +345,7 @@ function richEditor(html, ph = '') {
   return el;
 }
 
-function editQuestion(q) {
+function editQuestion(q, { onSaved } = {}) {
   if (!S.me) { toast(ERR.not_logged_in, 'err'); go('#/account'); return; }
   const isNew = !q || !q.id;
   const base = q || { subject_id: F.subject || null, book_id: F.book || null, qtype: 'سؤال مباشر', difficulty: 2, is_public: true };
@@ -382,10 +382,12 @@ function editQuestion(q) {
       is_public: m.el.querySelector('.f-pub').checked, stem_html: stem.html() || null, body_html: bodyHtml, answer_html: ans.html() || null,
     };
     if (isNew) {
-      await saveImport(null, [{ id: uuid(), exam_id: null, group_label: null, sort: 0, fingerprint: fingerprint(plain(bodyHtml) + ' ' + plain(row.stem_html)), ...row }]);
+      const nid = uuid();
+      await saveImport(null, [{ id: nid, exam_id: null, group_label: null, sort: 0, fingerprint: fingerprint(plain(bodyHtml) + ' ' + plain(row.stem_html)), ...row }]);
+      if (onSaved) onSaved(S.questions.get(nid));
       toast('تم الحفظ', 'ok');
     } else { await updateRow('question', { id: q.id, ...row }); toast('تم الحفظ', 'ok'); }
-    m.close(); route();
+    m.close(); if (!onSaved) route();
   };
 }
 
@@ -465,7 +467,7 @@ VIEWS.exam = async (id) => {
     const blob = await examFile(e);
     if (!blob) { view.innerHTML = `<div class="empty">${E(T('no_file'))}</div>`; return; }
     if ((e.file_type || blob.type || '').includes('pdf')) {
-      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171246'); await renderPdf(blob, view);
+      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171254'); await renderPdf(blob, view);
     } else {
       const r = await readDocx(await blob.arrayBuffer());
       view.innerHTML = `<div class="page qhtml">${sanitize(r.html)}</div>`;
@@ -536,7 +538,7 @@ function importPanel(file, existing = null) {
     try {
       if (isDoc) parsed = parseExam((await readDocx(await file.arrayBuffer())).blocks, file.name);
       else {
-        const { readPdf } = await import('./pdf-read.js?v=202612171246');
+        const { readPdf } = await import('./pdf-read.js?v=202612171254');
         const r = await readPdf(await file.arrayBuffer());
         if (r.scanned) parsed.scanned = true; else parsed = parseExam(r.blocks, file.name);
       }
@@ -583,7 +585,7 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
     body.appendChild(h(`<div class="note">${E(parsed.scanned ? T('import_pdf_scanned') : T('import_pdf_note'))}</div>`));
     const det = h('<details class="pdfprev"><summary>عرض ملف PDF الأصلي للمقارنة</summary><div class="docview pdf small"><div class="loading">…</div></div></details>'); body.appendChild(det);
     let shown = false;
-    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171246').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
+    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171254').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
   }
   {
     const total = parsed.questions.reduce((s, q) => s + (+q.marks || 0), 0);
@@ -715,7 +717,7 @@ VIEWS.paper = () => {
       <div class="grow"><label>المؤسسة (المدرسة أو المعهد أو الأكاديمية)<input data-k="school" list="schools-dl" value="${E(H.school || '')}"></label>
         <div class="row wrap"><label class="btn ghost sm">رفع شعار المؤسسة<input type="file" accept="image/*" class="lg" hidden></label>${PAPER.logo ? '<button class="link rmlogo">الرجوع لشعار المؤسسة</button>' : ''}<span class="muted small">يُحفظ الشعار لكل معلمي المؤسسة نفسها.</span></div>
         <div class="row wrap"><label class="inl">مكان الشعار <select class="la"><option value="right">يمين</option><option value="center">وسط</option><option value="left">يسار</option></select></label>
-          <label class="inl">حجم الشعار <input type="range" class="ls2" min="70" max="320" step="10" value="${+H.logoSize || 190}"></label>
+          <label class="inl">حجم الشعار <input type="range" class="ls2" min="30" max="140" step="2" value="${+H.logoH || 58}"></label>
           ${Object.keys(PAPER.over || {}).some((k) => k.startsWith('l:')) ? '<button class="link rstl">إرجاع عناوين الجدول الأصلية</button>' : ''}</div>
         <div class="muted small">يمكنك الكتابة مباشرة في جدول الورقة بالأسفل لتعديل أي خانة أو عنوان، وسحب الشعار.</div></div>
     </div>
@@ -752,7 +754,7 @@ VIEWS.paper = () => {
   };
   settings.querySelector('.la').value = H.logoAlign || 'center';
   settings.querySelector('.la').onchange = (e) => { H.logoAlign = e.target.value; savePaper(); drawPaper(); };
-  settings.querySelector('.ls2').oninput = (e) => { H.logoSize = +e.target.value; savePaper(); const im = document.querySelector('#paper .plogo'); if (im) im.style.width = H.logoSize + 'px'; };
+  settings.querySelector('.ls2').oninput = (e) => { H.logoH = +e.target.value; savePaper(); const im = document.querySelector('#paper .plogo'); if (im) im.style.height = H.logoH + 'px'; };
   const rstl = settings.querySelector('.rstl'); if (rstl) rstl.onclick = () => { H.labels = {}; for (const k of Object.keys(PAPER.over || {})) if (k.startsWith('l:')) delete PAPER.over[k]; savePaper(); VIEWS.paper(); };
   const rl = settings.querySelector('.rmlogo'); if (rl) rl.onclick = () => { PAPER.logo = null; savePaper(); VIEWS.paper(); };
   loadWebFonts();
@@ -805,13 +807,13 @@ function paperHtml() {
   const L = { ...HEAD_LABELS, ...(H.labels || {}) };
   const cell = (k, v) => `<td class="lbl c"><b data-r="l:${k}">${OV('l:' + k) ?? E(L[k])}</b></td><td class="c"><span data-r="h:${k}">${OV('h:' + k) ?? E(v || '')}</span></td>`;
   const logo = paperLogo();
-  const align = H.logoAlign || 'center', size = +H.logoSize || 190;
+  const align = H.logoAlign || 'center', size = +H.logoH || 58;
   let html = '';
   if (PAPER.basmala) html += `<p class="c basm"><img src="assets/basmala.png" alt="${E(T('basmala'))}" style="width:150px"></p>`;
   const logoCell = logo
-    ? `<p class="tight" data-align="${align}" style="text-align:${align}"><img class="plogo" src="${E(logo)}" style="width:${size}px"></p>`
+    ? `<p class="tight" data-align="${align}" style="text-align:${align}"><img class="plogo" src="${E(logo)}" style="height:${size}px;width:auto;max-width:100%"></p>`
     : `<p class="c tight"><b data-r="h:school">${OV('h:school') ?? E(H.school || '')}</b></p>`;
-  html += `<table class="phead">
+  html += `<table class="phead"><colgroup><col style="width:20%"><col style="width:31%"><col style="width:18%"><col style="width:31%"></colgroup>
     <tr><td colspan="2" rowspan="2" class="logo">${logoCell}</td>${cell('dept', [H.dept, H.level].filter(Boolean).join(' – '))}</tr>
     <tr>${cell('subject', H.subject)}</tr>
     <tr>${cell('teacher', H.teacher)}${cell('date', H.date)}</tr>
@@ -888,6 +890,13 @@ function drawPaper() {
     });
   }
   const box = $('.paper-items'); box.innerHTML = '';
+  const addOwn = h(`<button class="btn wide addown">+ اكتب سؤالًا جديدًا</button>`); box.appendChild(addOwn);
+  addOwn.onclick = () => {
+    const first = S.questions.get(PAPER.items[0]?.qid) || {};
+    editQuestion({ subject_id: first.subject_id || F.subject || null, book_id: first.book_id || null, level: first.level || null, qtype: 'سؤال مباشر', difficulty: 2, is_public: true }, {
+      onSaved: (q) => { if (!q) return; PAPER.items.push({ qid: q.id, marks: q.marks ?? '', lines: defaultLines(q), join: false }); savePaper(); drawPaper(); toast('أُضيف السؤال إلى الورقة وحُفظ في البنك', 'ok'); },
+    });
+  };
   if (!PAPER.items.length) { box.appendChild(h(`<div class="empty">${E(T('paper_empty'))} <a href="#/">${E(T('nav_bank'))}</a></div>`)); return; }
   box.appendChild(h('<div class="pi-head"><span>الأسئلة في الورقة</span><span class="muted small">رتّبها، وحدّد العلامة وعدد أسطر الإجابة</span></div>'));
   PAPER.items.forEach((it, i) => {
@@ -912,7 +921,7 @@ function drawPaper() {
 }
 
 async function paperDocx() {
-  const { htmlToDocx } = await import('./docx-write.js?v=202612171246');
+  const { htmlToDocx } = await import('./docx-write.js?v=202612171254');
   const holder = document.createElement('div'); holder.className = 'paper offscreen'; holder.innerHTML = paperHtml(); applyPaperStyle(holder);
   document.body.appendChild(holder);
   for (const i of holder.querySelectorAll('img')) {

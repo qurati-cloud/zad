@@ -1,5 +1,5 @@
 // Every text shown in the app. The admin can change any of them from the admin page.
-import { S } from './store.js?v=202612171246';
+import { S } from './store.js?v=202612171254';
 
 export const GROUPS = [
   ['عام', ['app_name', 'app_tagline', 'announcement', 'contact_whatsapp', 'contact_text', 'footer_text']],
@@ -47,7 +47,7 @@ export const DEFAULTS = {
   merge_prev: 'دمج مع السابق',
   need_login_import: 'سجّل الدخول أولًا لتحفظ الأسئلة باسمك.',
   paper_title: 'ورقة الامتحان',
-  paper_empty: 'الورقة فارغة. اختر أسئلة من البنك بزر "أضف للورقة".',
+  paper_empty: 'الورقة فارغة. اكتب سؤالًا جديدًا، أو اختر أسئلة من البنك بزر "أضف للورقة".',
   paper_print: 'طباعة / PDF', paper_word: 'تنزيل Word', paper_shuffle: 'خلط ترتيب الأسئلة (نموذج آخر)', paper_answers: 'إظهار الإجابات',
   paper_clear: 'تفريغ الورقة', paper_save_bank: 'احفظها في الامتحانات',
   basmala: 'بسم الله الرحمن الرحيم', motto_default: '', student_name: 'اسم الطالب',

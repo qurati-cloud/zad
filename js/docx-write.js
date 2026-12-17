@@ -1,5 +1,5 @@
 // Turns a simple HTML element (the exam paper) into a real Word .docx file (right-to-left).
-import { zip } from './zip.js?v=202612171246';
+import { zip } from './zip.js?v=202612171254';
 
 const xe = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -48,7 +48,8 @@ export async function htmlToDocx(root, { fontSize = 14, font = 'Traditional Arab
     const rid = 'rId' + ridN++; const name = `image${imgN++}.${ext}`;
     media.push({ name, data: u, rid, ext });
     let w = img.naturalWidth || 200, h = img.naturalHeight || 100;
-    const cssW = parseFloat(img.style.width) || parseFloat(img.getAttribute('width')) || img.getBoundingClientRect().width || w;
+    const cssH = parseFloat(img.style.height);
+    const cssW = parseFloat(img.style.width) || parseFloat(img.getAttribute('width')) || (cssH ? cssH * w / h : 0) || img.getBoundingClientRect().width || w;
     const scale = cssW / w; w = cssW; h = h * scale;
     const maxW = 620; if (w > maxW) { h = h * maxW / w; w = maxW; }
     const cx = Math.round(w * 9525), cy = Math.round(h * 9525);
@@ -148,21 +149,24 @@ export async function htmlToDocx(root, { fontSize = 14, font = 'Traditional Arab
     const borderless = tbl.classList.contains('plain');
     const bd = borderless ? 'nil' : 'single';
     const total = 9600; const colW = Math.floor(total / Math.max(1, maxCols));
-    let x = `<w:tbl><w:tblPr>${rtl ? '<w:bidiVisual/>' : ''}<w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:top w:val="${bd}" w:sz="6"/><w:left w:val="${bd}" w:sz="6"/><w:bottom w:val="${bd}" w:sz="6"/><w:right w:val="${bd}" w:sz="6"/><w:insideH w:val="${bd}" w:sz="6"/><w:insideV w:val="${bd}" w:sz="6"/></w:tblBorders><w:tblLayout w:type="autofit"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>`;
-    for (let i = 0; i < maxCols; i++) x += `<w:gridCol w:w="${colW}"/>`;
+    const cols = [...tbl.querySelectorAll(':scope > colgroup > col')].map((c) => parseFloat(c.style.width) || 0);
+    const widths = cols.length === maxCols && cols.every((x) => x > 0) ? cols.map((pc) => Math.round(total * pc / 100)) : Array(maxCols).fill(colW);
+    const spanW = (c, n) => widths.slice(c, c + n).reduce((a, b) => a + b, 0);
+    let x = `<w:tbl><w:tblPr>${rtl ? '<w:bidiVisual/>' : ''}<w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:top w:val="${bd}" w:sz="6"/><w:left w:val="${bd}" w:sz="6"/><w:bottom w:val="${bd}" w:sz="6"/><w:right w:val="${bd}" w:sz="6"/><w:insideH w:val="${bd}" w:sz="6"/><w:insideV w:val="${bd}" w:sz="6"/></w:tblBorders>${cols.length ? '<w:tblLayout w:type="fixed"/>' : '<w:tblLayout w:type="autofit"/>'}<w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>`;
+    for (let i = 0; i < maxCols; i++) x += `<w:gridCol w:w="${widths[i]}"/>`;
     x += '</w:tblGrid>';
     for (let r = 0; r < grid.length; r++) {
       x += '<w:tr>';
       for (let c = 0; c < maxCols; c++) {
         const g = grid[r][c];
-        if (!g) { x += `<w:tc><w:tcPr><w:tcW w:w="${colW}" w:type="dxa"/></w:tcPr><w:p/></w:tc>`; continue; }
+        if (!g) { x += `<w:tc><w:tcPr><w:tcW w:w="${widths[c]}" w:type="dxa"/></w:tcPr><w:p/></w:tc>`; continue; }
         if (!g.first) continue;
-        let pr = `<w:tcW w:w="${colW * g.cs}" w:type="dxa"/>`;
+        let pr = `<w:tcW w:w="${spanW(c, g.cs)}" w:type="dxa"/>`;
         if (g.cs > 1) pr += `<w:gridSpan w:val="${g.cs}"/>`;
         if (g.rs > 1) pr += g.cont ? '<w:vMerge/>' : '<w:vMerge w:val="restart"/>';
         const shade = g.td.tagName === 'TH' || g.td.classList.contains('shade') ? '<w:shd w:val="clear" w:color="auto" w:fill="F1F5F2"/>' : '';
         pr += shade + '<w:vAlign w:val="center"/>';
-        let inner = g.cont ? '' : await blocks(g.td, { ...st, b: st.b || g.td.tagName === 'TH' });
+        let inner = g.cont ? '' : await blocks(g.td, { ...st, b: st.b || g.td.tagName === 'TH', size: st.size || (tbl.classList.contains('phead') ? Math.round(SZ * (g.td.classList.contains('lbl') ? 0.68 : 0.8)) : undefined) });
         if (!inner.includes('<w:p')) inner += `<w:p>${pPr(g.td)}</w:p>`;
         x += `<w:tc><w:tcPr>${pr}</w:tcPr>${inner}</w:tc>`;
       }
