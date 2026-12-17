@@ -1,10 +1,10 @@
-import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171233';
-import { rpc } from './api.js?v=202612171233';
-import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171233';
-import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171233';
-import { makeToolbar, loadWebFonts, fontCss } from './toolbar.js?v=202612171233';
-import { readDocx } from './docx-read.js?v=202612171233';
-import { parseExam, QTYPES, detectType } from './parse.js?v=202612171233';
+import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171243';
+import { rpc } from './api.js?v=202612171243';
+import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171243';
+import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171243';
+import { makeToolbar, loadWebFonts, fontCss } from './toolbar.js?v=202612171243';
+import { readDocx } from './docx-read.js?v=202612171243';
+import { parseExam, QTYPES, detectType } from './parse.js?v=202612171243';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -440,7 +440,7 @@ VIEWS.exam = async (id) => {
     const blob = await examFile(e);
     if (!blob) { view.innerHTML = `<div class="empty">${E(T('no_file'))}</div>`; return; }
     if ((e.file_type || blob.type || '').includes('pdf')) {
-      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171233'); await renderPdf(blob, view);
+      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171243'); await renderPdf(blob, view);
     } else {
       const r = await readDocx(await blob.arrayBuffer());
       view.innerHTML = `<div class="page qhtml">${sanitize(r.html)}</div>`;
@@ -511,7 +511,7 @@ function importPanel(file, existing = null) {
     try {
       if (isDoc) parsed = parseExam((await readDocx(await file.arrayBuffer())).blocks, file.name);
       else {
-        const { readPdf } = await import('./pdf-read.js?v=202612171233');
+        const { readPdf } = await import('./pdf-read.js?v=202612171243');
         const r = await readPdf(await file.arrayBuffer());
         if (r.scanned) parsed.scanned = true; else parsed = parseExam(r.blocks, file.name);
       }
@@ -534,9 +534,6 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
       <label>عنوان الامتحان<input class="m-title" value="${E(meta.title || '')}"></label>
       <label>المستوى<input class="m-level" list="lv-${file.lastModified}" value="${E(meta.level || '')}"></label>
       <label>اسم المعلم<input class="m-teacher" value="${E(meta.teacher || (S.me ? S.me.name : ''))}"></label>
-      <label>التاريخ<input class="m-date" value="${E(meta.date || '')}"></label>
-      <label>المدة<input class="m-dur" value="${E(meta.duration || '')}"></label>
-      <label>العلامة القصوى<input class="m-total" value="${E(meta.total || '')}"></label>
     </div>
     <label>نطاق الامتحان (هدف الامتحان)<input class="m-scope" value="${E(meta.scope || '')}"></label>
     <div class="sbwrap"></div>
@@ -561,7 +558,7 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
     body.appendChild(h(`<div class="note">${E(parsed.scanned ? T('import_pdf_scanned') : T('import_pdf_note'))}</div>`));
     const det = h('<details class="pdfprev"><summary>عرض ملف PDF الأصلي للمقارنة</summary><div class="docview pdf small"><div class="loading">…</div></div></details>'); body.appendChild(det);
     let shown = false;
-    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171233').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
+    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171243').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
   }
   {
     const total = parsed.questions.reduce((s, q) => s + (+q.marks || 0), 0);
@@ -631,8 +628,8 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
     const examId = existing ? existing.id : uuid();
     const exam = existing ? null : withFile || isPdf ? {
       id: examId, subject_id: v.subject_id, book_id: v.book_id, level, title: form.querySelector('.m-title').value.trim() || file.name,
-      teacher_names: form.querySelector('.m-teacher').value.trim() || null, exam_date: form.querySelector('.m-date').value.trim() || null,
-      duration: form.querySelector('.m-dur').value.trim() || null, total_marks: parseFloat(toLatinDigits(form.querySelector('.m-total').value)) || null,
+      teacher_names: form.querySelector('.m-teacher').value.trim() || null, exam_date: meta.date || null,
+      duration: meta.duration || null, total_marks: meta.total_n || null,
       scope: form.querySelector('.m-scope').value.trim() || null, school: S.me.school || null,
       file_name: file.name, file_type: isPdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', file_size: file.size, is_public: isPublic,
     } : null;
@@ -890,7 +887,7 @@ function drawPaper() {
 }
 
 async function paperDocx() {
-  const { htmlToDocx } = await import('./docx-write.js?v=202612171233');
+  const { htmlToDocx } = await import('./docx-write.js?v=202612171243');
   const holder = document.createElement('div'); holder.className = 'paper offscreen'; holder.innerHTML = paperHtml(); applyPaperStyle(holder);
   document.body.appendChild(holder);
   for (const i of holder.querySelectorAll('img')) {

@@ -1,5 +1,5 @@
 // Turns docx blocks into exam info + separate questions.
-import { norm, toLatinDigits, fingerprint } from './text.js?v=202612171233';
+import { norm, toLatinDigits, fingerprint } from './text.js?v=202612171243';
 
 const LETTER = /[\u0621-\u063A\u0641-\u064Aa-zA-Z]/;
 const LABELS = [
