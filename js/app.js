@@ -1,10 +1,10 @@
-import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171243';
-import { rpc } from './api.js?v=202612171243';
-import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171243';
-import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171243';
-import { makeToolbar, loadWebFonts, fontCss } from './toolbar.js?v=202612171243';
-import { readDocx } from './docx-read.js?v=202612171243';
-import { parseExam, QTYPES, detectType } from './parse.js?v=202612171243';
+import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171246';
+import { rpc } from './api.js?v=202612171246';
+import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171246';
+import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171246';
+import { makeToolbar, loadWebFonts, fontCss } from './toolbar.js?v=202612171246';
+import { readDocx } from './docx-read.js?v=202612171246';
+import { parseExam, QTYPES, detectType } from './parse.js?v=202612171246';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -12,6 +12,31 @@ const main = () => $('#main');
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 
 // ================= helpers =================
+// Arabic counted nouns: 1 علامة، 2 علامتان، 3–10 علامات، 11–99 علامة، 100 علامة
+const NOUNS = {
+  'علامة': ['علامة', 'علامتان', 'علامات', 'علامة', 'علامة'],
+  'سؤال': ['سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا', 'سؤال'],
+  'معلم': ['معلم واحد', 'معلمان', 'معلمين', 'معلمًا', 'معلم'],
+  'امتحان': ['امتحان واحد', 'امتحانان', 'امتحانات', 'امتحانًا', 'امتحان'],
+  'مادة': ['مادة واحدة', 'مادتان', 'مواد', 'مادة', 'مادة'],
+  'كتاب': ['كتاب واحد', 'كتابان', 'كتب', 'كتابًا', 'كتاب'],
+  'بلاغ': ['بلاغ واحد', 'بلاغان', 'بلاغات', 'بلاغًا', 'بلاغ'],
+  'مرة': ['مرة واحدة', 'مرتان', 'مرات', 'مرة', 'مرة'],
+  'عملية': ['عملية واحدة', 'عمليتان', 'عمليات', 'عملية', 'عملية'],
+};
+function countForm(n, word) {
+  const f = NOUNS[word]; const x = parseFloat(toLatinDigits(String(n)));
+  if (!Number.isInteger(x)) return { num: true, w: f[4] };
+  if (x === 1) return { num: false, w: f[0] };
+  if (x === 2) return { num: false, w: f[1] };
+  const m = x % 100;
+  if (x === 0 || (m >= 3 && m <= 10)) return { num: true, w: f[2] };
+  if (m >= 11) return { num: true, w: f[3] };
+  return { num: true, w: f[4] };
+}
+// full phrase: "علامة"، "علامتان"، "٣ علامات"، "١٦ علامة"
+const count = (n, word) => { const c = countForm(n, word); return c.num ? `${toArabicDigits(n)} ${c.w}` : c.w; };
+
 function toast(msg, kind = '') {
   const el = h(`<div class="toast ${kind}">${E(msg)}</div>`);
   $('#toasts').appendChild(el); setTimeout(() => el.classList.add('out'), 3200); setTimeout(() => el.remove(), 3700);
@@ -195,7 +220,7 @@ function renderList(kind) {
     const items = [...S.questions.values()].filter((q) => matches(q, 'bank'))
       .sort((a, b) => (F.exam ? (a.sort || 0) - (b.sort || 0) : (b.created_at || '').localeCompare(a.created_at || '') || (a.sort || 0) - (b.sort || 0)));
     list.innerHTML = '';
-    list.appendChild(h(`<div class="count">${toArabicDigits(items.length)} سؤال</div>`));
+    list.appendChild(h(`<div class="count">${count(items.length, 'سؤال')}</div>`));
     if (!items.length) { list.appendChild(h(`<div class="empty">${E(T('bank_empty'))}</div>`)); return; }
     for (const q of items.slice(0, F.limit)) list.appendChild(questionCard(q));
     if (items.length > F.limit) { const b = h(`<button class="btn ghost more">${E(T('more'))}</button>`); b.onclick = () => { F.limit += 40; renderList(kind); }; list.appendChild(b); }
@@ -212,7 +237,7 @@ const DIFF = { 1: 'سهل', 2: 'متوسط', 3: 'صعب' };
 function questionCard(q) {
   const tags = [subjName(q.subject_id), bookName(q.book_id), q.level, q.lesson].filter(Boolean).map((t) => `<span class="tag">${E(t)}</span>`).join('');
   const el = h(`<article class="qcard ${q.hidden ? 'hidden-item' : ''}">
-    <div class="qmeta">${tags}<span class="type">${E(q.qtype || '')}</span>${q.marks != null && q.marks !== '' ? `<span class="marks">${toArabicDigits(q.marks)} علامة</span>` : ''}${q.hidden ? '<span class="tag warn">مخفي</span>' : ''}${q.is_public === false ? '<span class="tag">خاص</span>' : ''}${q._pending ? '<span class="tag pending">بانتظار الإرسال</span>' : ''}${q._local ? '<span class="tag">مستورد</span>' : ''}</div>
+    <div class="qmeta">${tags}<span class="type">${E(q.qtype || '')}</span>${q.marks != null && q.marks !== '' ? `<span class="marks">${count(q.marks, 'علامة')}</span>` : ''}${q.hidden ? '<span class="tag warn">مخفي</span>' : ''}${q.is_public === false ? '<span class="tag">خاص</span>' : ''}${q._pending ? '<span class="tag pending">بانتظار الإرسال</span>' : ''}${q._local ? '<span class="tag">مستورد</span>' : ''}</div>
     ${q.stem_html ? `<div class="stem qhtml">${sanitize(q.stem_html)}</div>` : ''}
     <div class="qbody qhtml">${sanitize(q.body_html)}</div>
     ${q.answer_html ? `<details class="ans"><summary>الإجابة</summary><div class="qhtml">${sanitize(q.answer_html)}</div></details>` : ''}
@@ -371,7 +396,7 @@ function examCard(e) {
   const el = h(`<article class="ecard ${e.hidden ? 'hidden-item' : ''}">
     <div class="ehead"><span class="ftype ${ft === 'PDF' ? 'pdf' : 'word'}">${ft}</span><h3>${E(e.title || 'امتحان')}</h3></div>
     <div class="qmeta">${[subjName(e.subject_id), bookName(e.book_id), e.level].filter(Boolean).map((t) => `<span class="tag">${E(t)}</span>`).join('')}${e.hidden ? '<span class="tag warn">مخفي</span>' : ''}${e.is_public === false ? '<span class="tag">خاص</span>' : ''}${e._pending ? '<span class="tag pending">بانتظار الإرسال</span>' : ''}</div>
-    <div class="einfo">${e.teacher_names || teacherName(e.teacher_id) ? `<div>المعلم: ${E(e.teacher_names || teacherName(e.teacher_id))}</div>` : ''}${e.exam_date ? `<div>التاريخ: ${E(e.exam_date)}</div>` : ''}${e.scope ? `<div>النطاق: ${E(e.scope)}</div>` : ''}${qn ? `<div>${toArabicDigits(qn)} سؤال في البنك</div>` : ''}</div>
+    <div class="einfo">${e.teacher_names || teacherName(e.teacher_id) ? `<div>المعلم: ${E(e.teacher_names || teacherName(e.teacher_id))}</div>` : ''}${e.exam_date ? `<div>التاريخ: ${E(e.exam_date)}</div>` : ''}${e.scope ? `<div>النطاق: ${E(e.scope)}</div>` : ''}${qn ? `<div>${count(qn, 'سؤال')} في البنك</div>` : ''}</div>
     <div class="acts"><button class="btn sm open">${E(T('open_exam'))}</button>${qn ? `<button class="btn sm ghost qs">${E(T('exam_questions'))}</button>` : ''}<button class="btn sm ghost menu">⋯</button></div>
   </article>`);
   el.querySelector('.open').onclick = () => go('#/exam/' + e.id);
@@ -440,7 +465,7 @@ VIEWS.exam = async (id) => {
     const blob = await examFile(e);
     if (!blob) { view.innerHTML = `<div class="empty">${E(T('no_file'))}</div>`; return; }
     if ((e.file_type || blob.type || '').includes('pdf')) {
-      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171243'); await renderPdf(blob, view);
+      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171246'); await renderPdf(blob, view);
     } else {
       const r = await readDocx(await blob.arrayBuffer());
       view.innerHTML = `<div class="page qhtml">${sanitize(r.html)}</div>`;
@@ -469,7 +494,7 @@ VIEWS.review = (arg) => {
     if (!items.length) { box.innerHTML = `<div class="empty">${E(T('bank_empty'))}</div>`; return; }
     const q = items[i];
     box.innerHTML = '';
-    const card = h(`<div class="rcard"><div class="rtop"><span class="muted">${toArabicDigits(i + 1)} / ${toArabicDigits(items.length)}</span><span class="type">${E(q.qtype || '')}</span>${q.marks != null ? `<span class="marks">${toArabicDigits(q.marks)} علامة</span>` : ''}</div>
+    const card = h(`<div class="rcard"><div class="rtop"><span class="muted">${toArabicDigits(i + 1)} / ${toArabicDigits(items.length)}</span><span class="type">${E(q.qtype || '')}</span>${q.marks != null ? `<span class="marks">${count(q.marks, 'علامة')}</span>` : ''}</div>
       ${q.stem_html ? `<div class="stem qhtml">${sanitize(q.stem_html)}</div>` : ''}<div class="qhtml rq">${sanitize(q.body_html)}</div>
       ${q.answer_html ? `<button class="btn ghost showans">${E(T('show_answer'))}</button><div class="pans qhtml" hidden>${sanitize(q.answer_html)}</div>` : `<p class="muted small">${E(T('no_answer'))}</p>`}
       <div class="rnav"><button class="btn ghost prev" ${i ? '' : 'disabled'}>→ السابق</button><button class="btn next" ${i < items.length - 1 ? '' : 'disabled'}>التالي ←</button></div></div>`);
@@ -511,7 +536,7 @@ function importPanel(file, existing = null) {
     try {
       if (isDoc) parsed = parseExam((await readDocx(await file.arrayBuffer())).blocks, file.name);
       else {
-        const { readPdf } = await import('./pdf-read.js?v=202612171243');
+        const { readPdf } = await import('./pdf-read.js?v=202612171246');
         const r = await readPdf(await file.arrayBuffer());
         if (r.scanned) parsed.scanned = true; else parsed = parseExam(r.blocks, file.name);
       }
@@ -558,11 +583,11 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
     body.appendChild(h(`<div class="note">${E(parsed.scanned ? T('import_pdf_scanned') : T('import_pdf_note'))}</div>`));
     const det = h('<details class="pdfprev"><summary>عرض ملف PDF الأصلي للمقارنة</summary><div class="docview pdf small"><div class="loading">…</div></div></details>'); body.appendChild(det);
     let shown = false;
-    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171243').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
+    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171246').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
   }
   {
     const total = parsed.questions.reduce((s, q) => s + (+q.marks || 0), 0);
-    body.appendChild(h(`<div class="isum">وجدتُ <b>${toArabicDigits(parsed.questions.length)}</b> سؤالًا${total ? ` بمجموع <b>${toArabicDigits(total)}</b> علامة` : ''}${meta.total_n && total && total !== meta.total_n ? ` <span class="warn">(العلامة القصوى في الملف ${toArabicDigits(meta.total_n)})</span>` : ''}. راجعها وعدّل ما يلزم:</div>`));
+    body.appendChild(h(`<div class="isum">وجدتُ <b>${count(parsed.questions.length, 'سؤال')}</b>${total ? ` بمجموع <b>${count(total, 'علامة')}</b>` : ''}${meta.total_n && total && total !== meta.total_n ? ` <span class="warn">(العلامة القصوى في الملف ${toArabicDigits(meta.total_n)})</span>` : ''}. راجعها وعدّل ما يلزم:</div>`));
     if (!parsed.questions.length) body.appendChild(h('<div class="note">لم أجد أسئلة مفصولة في هذا الملف. سيُحفظ الامتحان كاملًا، ويمكنك إضافة أسئلته يدويًا.</div>'));
     const fixBox = h('<div class="fixbox" hidden></div>'); body.appendChild(fixBox);
     const qlist = h('<div class="iqs"></div>'); body.appendChild(qlist);
@@ -602,7 +627,7 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
       fixBox.hidden = !odd.length; if (!odd.length) { fixBox.innerHTML = ''; return; }
       fixBox.innerHTML = `<div class="fixhead"><b>حروف لم تُقرأ صحيحًا من ملف PDF</b><span class="muted small">بعض الخطوط تحفظ حرفين متصلين (مثل «با» و«به») برمز واحد. اكتب الحروف الصحيحة مرة واحدة، فتُصحَّح في كل الأسئلة.</span></div>`;
       for (const o of odd) {
-        const row = h(`<div class="fixrow"><span class="oddch">${E(o.show)}</span><span class="ex">${o.examples.map((w) => E(w).replace(E(o.ch), `<mark>${E(o.show)}</mark>`)).join('، ')}</span><span class="muted small">(${toArabicDigits(o.count)} مرة)</span><input placeholder="الصحيح، مثل: با"><button class="btn sm">تصحيح الكل</button></div>`);
+        const row = h(`<div class="fixrow"><span class="oddch">${E(o.show)}</span><span class="ex">${o.examples.map((w) => E(w).replace(E(o.ch), `<mark>${E(o.show)}</mark>`)).join('، ')}</span><span class="muted small">(${count(o.count, 'مرة')})</span><input placeholder="الصحيح، مثل: با"><button class="btn sm">تصحيح الكل</button></div>`);
         row.querySelector('button').onclick = () => {
           const to = row.querySelector('input').value.trim();
           if (!to && !confirm('حذف هذا الرمز من كل الأسئلة؟')) return;
@@ -641,7 +666,7 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
     await saveImport(exam, qs, exam ? file : null);
     window.__lastImport = { subject_id: v.subject_id, book_id: v.book_id }; kvSet('lastImport', window.__lastImport);
     if (existing && (existing.book_id !== v.book_id || existing.subject_id !== v.subject_id) && canEdit(existing)) await updateRow('exam', { id: existing.id, subject_id: v.subject_id, book_id: v.book_id });
-    body.innerHTML = `<div class="done">✓ ${E(T('import_saved'))}: ${qs.length ? toArabicDigits(qs.length) + ' سؤال' : ''}${exam ? (qs.length ? ' و' : '') + 'الامتحان كاملًا' : ''}. <a href="#/">عرض البنك</a></div>`;
+    body.innerHTML = `<div class="done">✓ ${E(T('import_saved'))}: ${qs.length ? count(qs.length, 'سؤال') : ''}${exam ? (qs.length ? ' و' : '') + 'الامتحان كاملًا' : ''}. <a href="#/">عرض البنك</a></div>`;
     toast(T('import_saved'), 'ok');
   };
 }
@@ -797,7 +822,7 @@ function paperHtml() {
   groups.forEach((g, gi) => {
     const gm = g.items.reduce((a, x) => a + (parseFloat(toLatinDigits(String(x.it.marks))) || 0), 0);
     const gk = 'g:' + g.items[0].q.id;
-    html += `<div class="pq"><div class="qh keep" data-r="${gk}">${OV(gk) ?? `<p><u><b>السّؤال ${ordinal(gi)}:</b></u>${gm ? ` <span class="marks">(${toArabicDigits(gm)} علامة)</span>` : ''}</p>`}</div>`;
+    html += `<div class="pq"><div class="qh keep" data-r="${gk}">${OV(gk) ?? `<p><u><b>السّؤال ${ordinal(gi)}:</b></u>${gm ? ` <span class="marks">(${count(gm, 'علامة')})</span>` : ''}</p>`}</div>`;
     let lastStem = null;
     const multi = g.items.length > 1;
     g.items.forEach(({ it, q }, k) => {
@@ -887,7 +912,7 @@ function drawPaper() {
 }
 
 async function paperDocx() {
-  const { htmlToDocx } = await import('./docx-write.js?v=202612171243');
+  const { htmlToDocx } = await import('./docx-write.js?v=202612171246');
   const holder = document.createElement('div'); holder.className = 'paper offscreen'; holder.innerHTML = paperHtml(); applyPaperStyle(holder);
   document.body.appendChild(holder);
   for (const i of holder.querySelectorAll('img')) {
@@ -941,7 +966,7 @@ VIEWS.account = async () => {
     const myQ = [...S.questions.values()].filter(mine).length, myE = [...S.exams.values()].filter(mine).length;
     const el = h(`<div class="account">
       <div class="card"><h3>${E(S.me.name)}</h3><div class="muted" dir="ltr">${E(S.me.email || '')}</div>
-        <div class="stats"><div><b>${toArabicDigits(myQ)}</b><span>سؤال لي</span></div><div><b>${toArabicDigits(myE)}</b><span>امتحان لي</span></div><div><b>${toArabicDigits(S.questions.size)}</b><span>سؤال في البنك</span></div></div></div>
+        <div class="stats"><div><b>${count(myQ, 'سؤال')}</b><span>أضفتها أنت</span></div><div><b>${count(myE, 'امتحان')}</b><span>رفعتها أنت</span></div><div><b>${count(S.questions.size, 'سؤال')}</b><span>في البنك كله</span></div></div></div>
       <form class="card form prof"><h3>بياناتي</h3><div class="grid3"><label>${E(T('name'))}<input name="name" value="${E(S.me.name)}"></label><label>${E(T('school'))}<input name="school" list="schools-dl2" value="${E(S.me.school || '')}"></label><label>${E(T('phone'))}<input name="phone" value="${E(S.me.phone || '')}" dir="ltr"></label></div>
         <datalist id="schools-dl2">${schoolList().map((x) => `<option value="${E(x.name)}">`).join('')}</datalist>
         <details><summary>تغيير كلمة السر</summary><div class="grid3"><label>كلمة السر الحالية<input type="password" name="old" dir="ltr"></label><label>كلمة السر الجديدة<input type="password" name="new" dir="ltr" minlength="6"></label></div></details>
@@ -959,13 +984,13 @@ VIEWS.account = async () => {
     };
     el.querySelector('.syn').onclick = async () => { await sync(); toast(S.online ? 'تم التحديث' : ERR.offline, S.online ? 'ok' : 'err'); route(); };
     el.querySelector('.exp').onclick = () => exportDialog();
-    el.querySelector('.imp').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const n = await importBank(f); toast(`تم فتح الملف: ${toArabicDigits(n)} سؤال جديد على جهازك`, 'ok'); } catch { toast('هذا ليس ملف بنك صالحًا.', 'err'); } };
+    el.querySelector('.imp').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const n = await importBank(f); toast(`تم فتح الملف: ${count(n, 'سؤال')} جديدة على جهازك`, 'ok'); } catch { toast('هذا ليس ملف بنك صالحًا.', 'err'); } };
     const ins = el.querySelector('.ins'); if (ins) ins.onclick = async () => { installEvt.prompt(); installEvt = null; };
     el.querySelector('.out').onclick = async () => { await logout(); route(); };
     const fo = await failedOps();
     if (fo.length) {
       const fbox = el.querySelector('.failed');
-      fbox.appendChild(h(`<div class="note warn">${toArabicDigits(fo.length)} عملية لم تُحفظ على الخادم. <button class="link clr">إخفاء</button></div>`));
+      fbox.appendChild(h(`<div class="note warn">${count(fo.length, 'عملية')} لم تُحفظ على الخادم. <button class="link clr">إخفاء</button></div>`));
       fbox.querySelector('.clr').onclick = async () => { await clearFailed(); fbox.innerHTML = ''; };
     }
   }
@@ -1004,7 +1029,7 @@ VIEWS.admin = async () => {
 const ADMIN = {
   ov(box, d) {
     const c = d.counts;
-    box.innerHTML = `<div class="stats big">${[['teachers', 'معلم'], ['active_week', 'نشِط هذا الأسبوع'], ['questions', 'سؤال'], ['exams', 'امتحان'], ['subjects', 'مادة'], ['books', 'كتاب'], ['reports', 'بلاغ مفتوح']].map(([k, l]) => `<div><b>${toArabicDigits(c[k])}</b><span>${l}</span></div>`).join('')}</div>
+    box.innerHTML = `<div class="stats big">${[['teachers', 'معلم', 'مسجَّلون'], ['active_week', 'معلم', 'دخلوا هذا الأسبوع'], ['questions', 'سؤال', 'في البنك'], ['exams', 'امتحان', 'كامل'], ['subjects', 'مادة', ''], ['books', 'كتاب', ''], ['reports', 'بلاغ', 'لم يُعالَج']].map(([k, w, l]) => `<div><b>${count(c[k], w)}</b><span>${l}</span></div>`).join('')}</div>
       <p class="muted">لإخفاء أو حذف أو تعديل أي سؤال أو امتحان: افتحه من صفحة الأسئلة أو الامتحانات واضغط ⋯ — كمدير ترى كل الخيارات على كل المحتوى.</p>`;
   },
   tch(box, d) {
@@ -1057,7 +1082,7 @@ const ADMIN = {
     for (const sc of schoolList()) {
       const n = [...S.teachers.values()].filter((t) => t.school && norm(t.school) === norm(sc.name)).length;
       const el = h(`<div class="card schrow"><div class="logobox">${sc.logo ? `<img src="${E(sc.logo)}" alt="">` : '<span class="muted small">لا شعار</span>'}</div>
-        <div class="grow"><b>${E(sc.name)}</b><div class="muted small">${toArabicDigits(n)} معلم</div></div>
+        <div class="grow"><b>${E(sc.name)}</b><div class="muted small">${count(n, 'معلم')}</div></div>
         <label class="btn sm ghost">رفع شعار<input type="file" accept="image/*" hidden></label>${sc.logo ? '<button class="btn sm ghost rml">إزالة الشعار</button>' : ''}<button class="btn sm ghost ren">إعادة تسمية</button><button class="btn sm ghost danger del">حذف</button></div>`);
       el.querySelector('input').onchange = async (e) => { const f = e.target.files[0]; if (f && (await uploadSchoolLogo(sc.name, f))) ADMIN.sch(box); };
       const rml = el.querySelector('.rml'); if (rml) rml.onclick = async () => { await saveSchool({ id: sc.id, logo: '' }); ADMIN.sch(box); };
