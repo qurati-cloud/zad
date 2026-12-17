@@ -264,3 +264,12 @@ details summary { cursor: pointer; }
   .paper .pq { break-inside: avoid-page; }
   .paper .qh { break-after: avoid; }
 }
+
+/* review mode */
+.review { max-width: 760px; margin: 0 auto; }
+.rcard { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+.rtop { display: flex; gap: 8px; align-items: center; }
+.rq { font-size: 21px; }
+.rcard .pans { background: #f2f8f4; border-inline-start: 3px solid var(--green); padding: 8px 12px; border-radius: 6px; }
+.rnav { display: flex; justify-content: space-between; margin-top: 6px; }
+.pdfprev { margin: 8px 0; } .pdfprev summary { color: var(--green-2); }

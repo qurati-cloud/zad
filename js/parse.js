@@ -95,17 +95,17 @@ export function detectType(text, hasTable) {
   if (has(' اختر', 'ضع دائره', 'الاجابه الصحيحه')) return 'اختيار من متعدد';
   if (has('صح', 'صواب') && has('خطا')) return 'صح وخطأ';
   if (has(' اعرب', 'اعراب ما تحته')) return 'إعراب';
+  if (has('محفوظ', ' سمع')) return 'تسميع';
+  if (has('رساله', 'اكتب موضوع', 'اكتب قصه', 'حوار', ' ارو', 'تعبير', 'فقره', ' الف ', ' الفي ')) return 'إنشاء';
+  if (has('اضداد', 'ضد ', 'مرادف', 'معاني', 'معني')) return 'مفردات';
   if (has(' علل', 'عللي', 'لماذا')) return 'تعليل';
   if (has(' عرف', 'ما تعريف', 'عرفي')) return 'تعريف';
   if (has(' اكمل', 'املا الفراغ', 'املا الفراغات')) return 'إكمال';
-  if (has('محفوظ', 'سمع')) return 'تسميع';
-  if (has('اكتب رساله', 'اكتب موضوع', 'اكتب قصه', 'الحوار', ' ارو', 'تعبير', 'فقره')) return 'إنشاء';
   if (has(' حول', 'رد الفعل', ' رد ')) return 'تحويل';
   if (has('استخرج')) return 'استخراج';
   if (has('الفرق', ' قارن')) return 'مقارنة';
   if (has(' اشرح', 'وضح')) return 'شرح';
   if (has(' هات', ' مثل', 'اذكر مثال')) return 'أمثلة';
-  if (has('اضداد', 'مرادف', 'معاني', 'معني')) return 'مفردات';
   return 'سؤال مباشر';
 }
 export const QTYPES = ['سؤال مباشر', 'تعريف', 'تعليل', 'شرح', 'مقارنة', 'إعراب', 'تحويل', 'استخراج', 'أمثلة', 'إكمال', 'اختيار من متعدد', 'صح وخطأ', 'جدول', 'مفردات', 'تسميع', 'إنشاء'];
@@ -204,5 +204,11 @@ export function parseExam(blocks, fileName = '') {
     group.count = questions.filter((q) => q.group_label === gi).length;
   });
 
+  const last = questions[questions.length - 1];
+  if (last) {
+    const d = frag(last.body_html); const ps = d.querySelectorAll('p');
+    const lp = ps[ps.length - 1];
+    if (ps.length > 1 && lp && /(وفق|بالتوفيق|بالنجاح|انتهت الاسئله|راجعت|مع تمنياتي|دعواتي)/.test(norm(lp.textContent))) { lp.remove(); last.body_html = d.innerHTML; }
+  }
   return { meta, questions, preamble_html: preamble.map((b) => b.html).join(''), mode };
 }

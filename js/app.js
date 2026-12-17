@@ -149,10 +149,11 @@ const VIEWS = {};
 
 VIEWS.bank = () => {
   const m = main(); m.innerHTML = '';
-  m.appendChild(h(`<div class="vhead"><h2>${E(T('bank_title'))}</h2><div class="row"><button class="btn new-q">+ ${E(T('new_question'))}</button></div></div>`));
+  m.appendChild(h(`<div class="vhead"><h2>${E(T('bank_title'))}</h2><div class="row"><button class="btn ghost rev">${E(T('review_mode'))}</button><button class="btn new-q">+ ${E(T('new_question'))}</button></div></div>`));
   m.appendChild(filterBar('bank'));
   m.appendChild(h('<div id="list" class="list"></div>'));
   $('.new-q').onclick = () => editQuestion(null);
+  $('.rev').onclick = () => { const p = new URLSearchParams(); for (const k of ['subject', 'book', 'level', 'type', 'exam', 'q']) if (F[k]) p.set(k, F[k]); go('#/review/' + p.toString()); };
   renderList('bank');
 };
 
@@ -414,6 +415,40 @@ VIEWS.exam = async (id) => {
   } catch (err) { view.innerHTML = `<div class="empty">${E(errMsg(err))}</div>`; }
 };
 
+// ================= review mode (for students and self-testing) =================
+VIEWS.review = (arg) => {
+  const p = new URLSearchParams(arg || '');
+  const saved = { ...F };
+  Object.assign(F, { subject: p.get('subject') || '', book: p.get('book') || '', level: p.get('level') || '', type: p.get('type') || '', exam: p.get('exam') || '', q: p.get('q') || '', teacher: '', mine: false });
+  let items = [...S.questions.values()].filter((q) => matches(q, 'bank')).sort((a, b) => (a.exam_id || '').localeCompare(b.exam_id || '') || (a.sort || 0) - (b.sort || 0));
+  Object.assign(F, saved);
+  const m = main(); m.innerHTML = '';
+  const title = [subjName(p.get('subject')), bookName(p.get('book')), p.get('level')].filter(Boolean).join(' — ') || T('review_mode');
+  m.appendChild(h(`<div class="vhead"><div><button class="link back">→ ${E(T('nav_bank'))}</button><h2>${E(title)}</h2><p class="muted">${E(T('review_hint'))}</p></div><div class="row wrap"><button class="btn ghost shuf">خلط</button><button class="btn ghost share">${E(T('review_share'))}</button></div></div>`));
+  m.querySelector('.back').onclick = () => go('#/');
+  m.querySelector('.share').onclick = async () => {
+    const url = location.origin + location.pathname + location.hash;
+    try { if (navigator.share) await navigator.share({ title: T('app_name') + ' — ' + title, url }); else { await navigator.clipboard.writeText(url); toast('نُسخ الرابط', 'ok'); } } catch {}
+  };
+  const box = h('<div class="review"></div>'); m.appendChild(box);
+  let i = 0;
+  const draw = () => {
+    if (!items.length) { box.innerHTML = `<div class="empty">${E(T('bank_empty'))}</div>`; return; }
+    const q = items[i];
+    box.innerHTML = '';
+    const card = h(`<div class="rcard"><div class="rtop"><span class="muted">${toArabicDigits(i + 1)} / ${toArabicDigits(items.length)}</span><span class="type">${E(q.qtype || '')}</span>${q.marks != null ? `<span class="marks">${toArabicDigits(q.marks)} علامة</span>` : ''}</div>
+      ${q.stem_html ? `<div class="stem qhtml">${sanitize(q.stem_html)}</div>` : ''}<div class="qhtml rq">${sanitize(q.body_html)}</div>
+      ${q.answer_html ? `<button class="btn ghost showans">${E(T('show_answer'))}</button><div class="pans qhtml" hidden>${sanitize(q.answer_html)}</div>` : `<p class="muted small">${E(T('no_answer'))}</p>`}
+      <div class="rnav"><button class="btn ghost prev" ${i ? '' : 'disabled'}>→ السابق</button><button class="btn next" ${i < items.length - 1 ? '' : 'disabled'}>التالي ←</button></div></div>`);
+    const sa = card.querySelector('.showans'); if (sa) sa.onclick = () => { card.querySelector('.pans').hidden = false; sa.remove(); };
+    card.querySelector('.prev').onclick = () => { if (i) { i--; draw(); } };
+    card.querySelector('.next').onclick = () => { if (i < items.length - 1) { i++; draw(); } };
+    box.appendChild(card);
+  };
+  m.querySelector('.shuf').onclick = () => { for (let k = items.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [items[k], items[j]] = [items[j], items[k]]; } i = 0; draw(); };
+  draw();
+};
+
 // ================= import =================
 VIEWS.import = () => {
   const m = main(); m.innerHTML = '';
@@ -440,8 +475,14 @@ function importPanel(file) {
   if (!isPdf && !isDoc) { body.innerHTML = '<div class="empty">هذا النوع غير مدعوم. ارفع ملف .docx أو .pdf (ملفات .doc القديمة: افتحها في Word واحفظها بصيغة .docx).</div>'; return panel; }
   (async () => {
     let parsed = { meta: { title: file.name.replace(/\.[^.]+$/, '').replace(/_+/g, ' ') }, questions: [] };
-    try { if (isDoc) parsed = parseExam((await readDocx(await file.arrayBuffer())).blocks, file.name); }
-    catch (e) { console.error(e); body.innerHTML = '<div class="empty">تعذّرت قراءة الملف. تأكد أنه ملف Word سليم.</div>'; return; }
+    try {
+      if (isDoc) parsed = parseExam((await readDocx(await file.arrayBuffer())).blocks, file.name);
+      else {
+        const { readPdf } = await import('./pdf-read.js');
+        const r = await readPdf(await file.arrayBuffer());
+        if (r.scanned) parsed.scanned = true; else parsed = parseExam(r.blocks, file.name);
+      }
+    } catch (e) { console.error(e); if (isDoc) { body.innerHTML = '<div class="empty">تعذّرت قراءة الملف. تأكد أنه ملف Word سليم.</div>'; return; } }
     renderImport(body, file, parsed, isPdf);
   })();
   return panel;
@@ -449,6 +490,8 @@ function importPanel(file) {
 
 function renderImport(body, file, parsed, isPdf) {
   const meta = parsed.meta;
+  // PDF fonts sometimes turn a few letters into symbols: leave such fields empty instead of wrong
+  if (isPdf) for (const k of Object.keys(meta)) if (k !== 'title' && typeof meta[k] === 'string' && /[\u0600-\u06FF][^\s]*[A-Za-z*+=#@$%^&|\\]|[A-Za-z*+=]+[^\s]*[\u0600-\u06FF]|[\u0600-\u06FF][0-9]/.test(meta[k])) meta[k] = '';
   const subj = subjects().find((s) => meta.subject && (norm(s.name) === norm(meta.subject) || norm(meta.subject).includes(norm(s.name))));
   const fps = new Set([...S.questions.values()].map((q) => q.fingerprint).filter(Boolean));
   body.innerHTML = '';
@@ -474,10 +517,12 @@ function renderImport(body, file, parsed, isPdf) {
   sb.addEventListener('change', () => { const v = sb.value(); form.querySelector('.book-warn').hidden = !!(v.book_id || v.noBook); });
 
   if (isPdf) {
-    body.appendChild(h(`<div class="note">${E(T('import_pdf_note'))}</div>`));
-    const pv = h('<div class="docview pdf small"><div class="loading">…</div></div>'); body.appendChild(pv);
-    import('./pdfview.js').then(({ renderPdf }) => renderPdf(file, pv)).catch(() => { pv.innerHTML = ''; });
-  } else {
+    body.appendChild(h(`<div class="note">${E(parsed.scanned ? T('import_pdf_scanned') : T('import_pdf_note'))}</div>`));
+    const det = h('<details class="pdfprev"><summary>عرض ملف PDF الأصلي للمقارنة</summary><div class="docview pdf small"><div class="loading">…</div></div></details>'); body.appendChild(det);
+    let shown = false;
+    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
+  }
+  {
     const total = parsed.questions.reduce((s, q) => s + (+q.marks || 0), 0);
     body.appendChild(h(`<div class="isum">وجدتُ <b>${toArabicDigits(parsed.questions.length)}</b> سؤالًا${total ? ` بمجموع <b>${toArabicDigits(total)}</b> علامة` : ''}${meta.total_n && total && total !== meta.total_n ? ` <span class="warn">(العلامة القصوى في الملف ${toArabicDigits(meta.total_n)})</span>` : ''}. راجعها وعدّل ما يلزم:</div>`));
     if (!parsed.questions.length) body.appendChild(h('<div class="note">لم أجد أسئلة مفصولة في هذا الملف. سيُحفظ الامتحان كاملًا، ويمكنك إضافة أسئلته يدويًا.</div>'));
@@ -891,7 +936,7 @@ function route() {
   const hash = location.hash || '#/';
   updateNav(); window.scrollTo(0, 0);
   const [, view, arg] = hash.match(/^#\/?([a-z]*)\/?(.*)$/) || [];
-  const fn = { '': VIEWS.bank, exams: VIEWS.exams, exam: VIEWS.exam, import: VIEWS.import, paper: VIEWS.paper, account: VIEWS.account, admin: VIEWS.admin }[view || ''] || VIEWS.bank;
+  const fn = { '': VIEWS.bank, review: VIEWS.review, exams: VIEWS.exams, exam: VIEWS.exam, import: VIEWS.import, paper: VIEWS.paper, account: VIEWS.account, admin: VIEWS.admin }[view || ''] || VIEWS.bank;
   fn(arg);
 }
 window.addEventListener('hashchange', route);
@@ -906,6 +951,7 @@ onChange(() => {
     if (first) return;
     renderChrome();
     const hash = location.hash || '#/';
+    if (hash.startsWith('#/review') || hash.startsWith('#/exam/')) { route(); return; }
     if (hash === '#/' || hash === '' || hash.startsWith('#/exams')) { const kind = hash.startsWith('#/exams') ? 'exams' : 'bank'; const f = $('.filters'); if (f) { f.replaceWith(filterBar(kind)); renderList(kind); } }
   }
 });
