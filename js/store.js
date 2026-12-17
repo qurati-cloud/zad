@@ -5,7 +5,7 @@ import { uuid } from './text.js';
 
 export const S = {
   token: null, me: null, since: null, texts: {},
-  subjects: new Map(), books: new Map(), teachers: new Map(), questions: new Map(), exams: new Map(),
+  schools: new Map(), subjects: new Map(), books: new Map(), teachers: new Map(), questions: new Map(), exams: new Map(),
   outbox: [], online: navigator.onLine, syncing: false, lastSync: null, listeners: new Set(),
 };
 const emit = () => S.listeners.forEach((f) => { try { f(); } catch (e) { console.error(e); } });
@@ -14,7 +14,7 @@ export const onChange = (f) => S.listeners.add(f);
 export async function loadLocal() {
   const [token, me, since, texts, lastSync] = await Promise.all(['token', 'me', 'since', 'texts', 'lastSync'].map((k) => idb.get('kv', k)));
   Object.assign(S, { token: token || null, me: me || null, since: since || null, texts: texts || {}, lastSync: lastSync || null });
-  for (const name of ['subjects', 'books', 'teachers', 'questions', 'exams']) {
+  for (const name of ['schools', 'subjects', 'books', 'teachers', 'questions', 'exams']) {
     S[name] = new Map((await idb.all(name)).map((r) => [r.id, r]));
   }
   S.outbox = (await idb.all('outbox')).sort((a, b) => a.seq - b.seq);
@@ -50,7 +50,7 @@ async function doSync() {
     if (S.token && !r.me) { await setKV('token', null); await setKV('me', null); }
     else if (r.me) await setKV('me', r.me);
     await setKV('texts', r.texts || {});
-    for (const name of ['subjects', 'books']) {
+    for (const name of ['schools', 'subjects', 'books']) {
       const rows = r[name] || []; for (const x of rows) S[name].set(x.id, x);
       await idb.putMany(name, rows);
     }
@@ -256,3 +256,10 @@ export async function kvSet(k, v) { return idb.put('kv', v, k); }
 window.addEventListener('online', () => { S.online = true; emit(); sync(); });
 window.addEventListener('offline', () => { S.online = false; emit(); });
 export { ApiError };
+
+export async function saveSchool(args) {
+  const r = await rpc('zad_school', { p_token: S.token, p_name: args.name || null, p_logo: args.logo ?? null, p_id: args.id || null, p_new_name: args.new_name || null, p_deleted: args.deleted ?? null });
+  S.schools.set(r.id, { id: r.id, name: r.name, logo: r.logo, deleted: r.deleted, updated_at: r.updated_at });
+  await idb.put('schools', S.schools.get(r.id)); emit();
+  return r;
+}

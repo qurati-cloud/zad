@@ -1,10 +1,10 @@
 // Tiny IndexedDB wrapper
-const STORES = ['kv', 'subjects', 'books', 'teachers', 'questions', 'exams', 'files', 'outbox'];
+const STORES = ['kv', 'schools', 'subjects', 'books', 'teachers', 'questions', 'exams', 'files', 'outbox'];
 let dbp;
 function open() {
   if (dbp) return dbp;
   dbp = new Promise((res, rej) => {
-    const r = indexedDB.open('zad', 1);
+    const r = indexedDB.open('zad', 2);
     r.onupgradeneeded = () => {
       for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, s === 'kv' || s === 'files' ? undefined : { keyPath: 'id' });
     };

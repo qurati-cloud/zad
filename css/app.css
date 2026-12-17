@@ -188,8 +188,10 @@ main { max-width: 1100px; margin: 0 auto; padding: 18px 16px 90px; }
 .paper .motto { margin: 8px 0; }
 .paper table { border-collapse: collapse; width: 100%; }
 .paper td { border: 1px solid #444; padding: 4px 8px; vertical-align: middle; }
-.paper .phead td.lbl { background: #f1f5f2; white-space: nowrap; width: 1%; }
-.paper .phead .logo { width: 22%; }
+.paper .phead td { text-align: center; }
+.paper .phead td.lbl { white-space: nowrap; width: 1%; font-size: 15px; }
+.paper .phead .logo { width: 45%; }
+.paper .phead .logo img { max-width: 100%; height: auto; }
 .paper .pq { margin-top: 16px; }
 .paper .qh { margin: 0 0 4px; font-size: 18px; }
 .paper .pstem { font-weight: 600; }
@@ -273,3 +275,9 @@ details summary { cursor: pointer; }
 .rcard .pans { background: #f2f8f4; border-inline-start: 3px solid var(--green); padding: 8px 12px; border-radius: 6px; }
 .rnav { display: flex; justify-content: space-between; margin-top: 6px; }
 .pdfprev { margin: 8px 0; } .pdfprev summary { color: var(--green-2); }
+
+.schoolrow, .schrow { display: flex; gap: 12px; align-items: center; }
+.logobox { width: 150px; height: 64px; border: 1px dashed var(--line); border-radius: 10px; display: flex; align-items: center; justify-content: center; background: #fff; flex-shrink: 0; overflow: hidden; }
+.logobox img { max-width: 100%; max-height: 100%; }
+.schrow { flex-wrap: wrap; }
+.paper .c { text-align: center; }

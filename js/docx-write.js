@@ -133,7 +133,7 @@ export async function htmlToDocx(root, { fontSize = 14 } = {}) {
         let pr = `<w:tcW w:w="${colW * g.cs}" w:type="dxa"/>`;
         if (g.cs > 1) pr += `<w:gridSpan w:val="${g.cs}"/>`;
         if (g.rs > 1) pr += g.cont ? '<w:vMerge/>' : '<w:vMerge w:val="restart"/>';
-        const shade = g.td.tagName === 'TH' || g.td.classList.contains('lbl') ? '<w:shd w:val="clear" w:color="auto" w:fill="F1F5F2"/>' : '';
+        const shade = g.td.tagName === 'TH' || g.td.classList.contains('shade') ? '<w:shd w:val="clear" w:color="auto" w:fill="F1F5F2"/>' : '';
         pr += shade + '<w:vAlign w:val="center"/>';
         let inner = g.cont ? '' : await blocks(g.td, { ...st, b: st.b || g.td.tagName === 'TH' });
         if (!inner.includes('<w:p')) inner += `<w:p>${pPr(g.td)}</w:p>`;

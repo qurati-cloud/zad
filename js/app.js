@@ -1,4 +1,4 @@
-import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js';
+import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js';
 import { rpc } from './api.js';
 import { T, DEFAULTS, GROUPS } from './texts.js';
 import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js';
@@ -589,6 +589,29 @@ function renderImport(body, file, parsed, isPdf) {
 }
 
 // ================= paper =================
+const schoolList = () => [...S.schools.values()].filter((x) => !x.deleted).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+const schoolOf = (name) => (name ? schoolList().find((x) => norm(x.name) === norm(name)) : null);
+const paperLogo = () => PAPER.logo || schoolOf(PAPER.header.school)?.logo || null;
+function paperBook() {
+  if (PAPER.header.book) return PAPER.header.book;
+  const names = [...new Set(PAPER.items.map((i) => bookName(S.questions.get(i.qid)?.book_id)).filter(Boolean))];
+  return names.join('، ');
+}
+function readImage(file, maxW = 600) {
+  return new Promise((res, rej) => {
+    const img = new Image(); img.onload = () => {
+      const c = document.createElement('canvas'); const sc = Math.min(1, maxW / img.width); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL('image/png'));
+    }; img.onerror = rej; img.src = URL.createObjectURL(file);
+  });
+}
+async function uploadSchoolLogo(schoolName, file) {
+  const data = await readImage(file);
+  if (data.length > 390000) { toast('الصورة كبيرة جدًا، اختر صورة أصغر.', 'err'); return null; }
+  try { await saveSchool({ name: schoolName, logo: data }); toast('حُفظ الشعار لكل معلمي ' + schoolName, 'ok'); return data; }
+  catch (e) { toast(e.code === 'offline' ? ERR.offline : 'يمكن تغيير شعار المؤسسة لمعلميها أو للإدارة فقط.', 'err'); return null; }
+}
+
 VIEWS.paper = () => {
   const m = main(); m.innerHTML = '';
   const H = PAPER.header;
@@ -597,33 +620,43 @@ VIEWS.paper = () => {
   m.appendChild(h(`<div class="vhead"><h2>${E(T('paper_title'))}</h2><div class="row wrap">
     <button class="btn pr">${E(T('paper_print'))}</button><button class="btn wd">${E(T('paper_word'))}</button>
     <button class="btn ghost sh">${E(T('paper_shuffle'))}</button><button class="btn ghost sv">${E(T('paper_save_bank'))}</button><button class="btn ghost danger cl">${E(T('paper_clear'))}</button></div></div>`));
+  const logo = paperLogo();
   const settings = h(`<details class="psettings" open><summary>رأس الورقة</summary><div class="form">
+    <div class="schoolrow">
+      <div class="logobox">${logo ? `<img src="${E(logo)}" alt="">` : '<span class="muted small">لا شعار</span>'}</div>
+      <div class="grow"><label>المؤسسة (المدرسة أو المعهد أو الأكاديمية)<input data-k="school" list="schools-dl" value="${E(H.school || '')}"></label>
+        <div class="row wrap"><label class="btn ghost sm">رفع شعار المؤسسة<input type="file" accept="image/*" class="lg" hidden></label>${PAPER.logo ? '<button class="link rmlogo">الرجوع لشعار المؤسسة</button>' : ''}<span class="muted small">يُحفظ الشعار لكل معلمي المؤسسة نفسها.</span></div></div>
+    </div>
+    <datalist id="schools-dl">${schoolList().map((x) => `<option value="${E(x.name)}">`).join('')}</datalist>
     <div class="grid3">
-      <label>اسم المدرسة أو المعهد<input data-k="school" value="${E(H.school || '')}"></label>
-      <label>القسم<input data-k="dept" value="${E(H.dept || '')}" placeholder="اللغة العربية"></label>
-      <label>المستوى<input data-k="level" value="${E(H.level || '')}"></label>
+      <label>القسم<input data-k="dept" value="${E(H.dept || '')}" placeholder="اللغة العربية لغير الناطقين بها"></label>
+      <label>المستوى<input data-k="level" value="${E(H.level || '')}" placeholder="يُضاف بعد القسم"></label>
       <label>المادة<input data-k="subject" value="${E(H.subject || '')}"></label>
+      <label>الكتاب<input data-k="book" value="${E(H.book || '')}" placeholder="${E(paperBook() || 'يُؤخذ من الأسئلة تلقائيًا')}"></label>
+      <label>اسم المعلم<input data-k="teacher" value="${E(H.teacher || '')}"></label>
       <label>التاريخ<input data-k="date" value="${E(H.date || '')}"></label>
       <label>المدة<input data-k="duration" value="${E(H.duration || '')}"></label>
-      <label>اسم المعلم<input data-k="teacher" value="${E(H.teacher || '')}"></label>
-      <label>العلامة القصوى (تُحسب تلقائيًا إن تُركت فارغة)<input data-k="total" value="${E(H.total || '')}"></label>
-      <label>عبارة تحت البسملة<input data-k="motto" value="${E(H.motto || '')}" placeholder="مثل: لا تفتِ بغير علم"></label>
+      <label>العلامة القصوى<input data-k="total" value="${E(H.total || '')}" placeholder="تُحسب تلقائيًا"></label>
+      <label>عبارة تحت الجدول<input data-k="motto" value="${E(H.motto || '')}" placeholder="مثل: لا تفتِ بغير علم"></label>
     </div>
-    <label>هدف الامتحان (النطاق)<input data-k="scope" value="${E(H.scope || '')}"></label>
+    <label>أهداف الامتحان<input data-k="scope" value="${E(H.scope || '')}"></label>
     <div class="row wrap"><label class="check"><input type="checkbox" class="bs" ${PAPER.basmala ? 'checked' : ''}> البسملة</label>
-      <label class="check"><input type="checkbox" class="an" ${PAPER.answers ? 'checked' : ''}> ${E(T('paper_answers'))}</label>
-      <label class="btn ghost sm">شعار المدرسة<input type="file" accept="image/*" class="lg" hidden></label>${PAPER.logo ? '<button class="link rmlogo">إزالة الشعار</button>' : ''}</div>
+      <label class="check"><input type="checkbox" class="an" ${PAPER.answers ? 'checked' : ''}> ${E(T('paper_answers'))}</label></div>
   </div></details>`);
   m.appendChild(settings);
-  settings.querySelectorAll('input[data-k]').forEach((i) => (i.oninput = () => { H[i.dataset.k] = i.value; savePaper(); drawPaper(); }));
+  settings.querySelectorAll('input[data-k]').forEach((i) => (i.oninput = () => {
+    H[i.dataset.k] = i.value; savePaper(); drawPaper();
+    if (i.dataset.k === 'school') { const l = paperLogo(); settings.querySelector('.logobox').innerHTML = l ? `<img src="${E(l)}" alt="">` : '<span class="muted small">لا شعار</span>'; }
+  }));
   settings.querySelector('.bs').onchange = (e) => { PAPER.basmala = e.target.checked; savePaper(); drawPaper(); };
   settings.querySelector('.an').onchange = (e) => { PAPER.answers = e.target.checked; savePaper(); drawPaper(); };
-  settings.querySelector('.lg').onchange = (e) => {
+  settings.querySelector('.lg').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    const img = new Image(); img.onload = () => {
-      const c = document.createElement('canvas'); const s = Math.min(1, 300 / img.width); c.width = img.width * s; c.height = img.height * s;
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); PAPER.logo = c.toDataURL('image/png'); savePaper(); VIEWS.paper();
-    }; img.src = URL.createObjectURL(f);
+    const name = (H.school || '').trim();
+    const canShare = S.me && name && (isAdmin() || norm(S.me.school || '') === norm(name));
+    if (canShare) { const d = await uploadSchoolLogo(name, f); if (d) PAPER.logo = null; else PAPER.logo = await readImage(f); }
+    else { PAPER.logo = await readImage(f); if (name) toast('حُفظ الشعار على هذه الورقة. ليُحفظ لكل معلمي المؤسسة، اكتب اسمها نفسه في «حسابي».'); }
+    savePaper(); VIEWS.paper();
   };
   const rl = settings.querySelector('.rmlogo'); if (rl) rl.onclick = () => { PAPER.logo = null; savePaper(); VIEWS.paper(); };
   const wrap = h('<div class="paperwrap"><div class="paper-items"></div><div class="paper" id="paper"></div></div>'); m.appendChild(wrap);
@@ -655,14 +688,17 @@ function paperHtml() {
   const groups = paperGroups();
   const sum = groups.reduce((s, g) => s + g.items.reduce((a, x) => a + (parseFloat(toLatinDigits(String(x.it.marks))) || 0), 0), 0);
   const total = H.total || (sum ? toArabicDigits(sum) : '');
-  const cell = (l, v) => `<td class="lbl"><b>${E(l)}</b></td><td>${E(v || '')}</td>`;
+  const cell = (l, v) => `<td class="lbl c"><b>${E(l)}</b></td><td class="c">${E(v || '')}</td>`;
+  const logo = paperLogo();
   let html = '';
-  if (PAPER.basmala) html += `<p class="c basm"><b>${E(T('basmala'))}</b></p>`;
-  html += `<table class="phead"><tr><td rowspan="4" class="logo c">${PAPER.logo ? `<img src="${PAPER.logo}" style="width:110px">` : ''}${H.school ? `<p class="c tight"><b>${E(H.school)}</b></p>` : ''}</td>${cell('القسم', [H.dept, H.level].filter(Boolean).join(' – '))}${cell('المادة', H.subject)}</tr>
-    <tr>${cell('التاريخ', H.date)}${cell('المدة', H.duration)}</tr>
-    <tr>${cell('اسم المعلم', H.teacher)}${cell('العلامة القصوى', total)}</tr>
-    <tr><td class="lbl"><b>${E(T('student_name'))}</b></td><td colspan="3"></td></tr>
-    ${H.scope ? `<tr><td class="lbl"><b>هدف الامتحان</b></td><td colspan="4">${E(H.scope)}</td></tr>` : ''}</table>`;
+  if (PAPER.basmala) html += `<p class="c basm"><img src="assets/basmala.png" alt="${E(T('basmala'))}" style="width:150px"></p>`;
+  html += `<table class="phead">
+    <tr><td colspan="2" rowspan="2" class="logo c">${logo ? `<img src="${E(logo)}" style="width:190px">` : H.school ? `<p class="c tight"><b>${E(H.school)}</b></p>` : ''}</td>${cell('القسم', [H.dept, H.level].filter(Boolean).join(' – '))}</tr>
+    <tr>${cell('المادة', H.subject)}</tr>
+    <tr>${cell('اسم المعلم', H.teacher)}${cell('التاريخ', H.date)}</tr>
+    <tr>${cell(T('student_name'), '')}${cell('المدّة', H.duration)}</tr>
+    <tr>${cell('الكتاب', paperBook())}${cell('العلامة القصوى', total)}</tr>
+    <tr><td class="lbl c"><b>أهداف الامتحان</b></td><td colspan="3" class="c">${E(H.scope || '')}</td></tr></table>`;
   if (H.motto) html += `<p class="c motto"><b>${E(H.motto)}</b></p>`;
   groups.forEach((g, gi) => {
     const gm = g.items.reduce((a, x) => a + (parseFloat(toLatinDigits(String(x.it.marks))) || 0), 0);
@@ -724,6 +760,10 @@ async function paperDocx() {
   const { htmlToDocx } = await import('./docx-write.js');
   const holder = document.createElement('div'); holder.className = 'paper offscreen'; holder.innerHTML = paperHtml();
   document.body.appendChild(holder);
+  for (const i of holder.querySelectorAll('img')) {
+    const src = i.getAttribute('src') || '';
+    if (!src.startsWith('data:')) { try { const b = await (await fetch(src)).blob(); i.src = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); } catch {} }
+  }
   await Promise.all([...holder.querySelectorAll('img')].map((i) => (i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; }))));
   try { return await htmlToDocx(holder); } finally { holder.remove(); }
 }
@@ -753,7 +793,7 @@ VIEWS.account = async () => {
   if (!S.me) {
     const el = h(`<div class="auth"><img src="icons/logo-small.png" class="authlogo" alt=""><div class="tabs"><button class="tab on" data-t="in">${E(T('login'))}</button><button class="tab" data-t="up">${E(T('signup'))}</button></div>
       <form class="form in"><p class="muted">${E(T('login_hint'))}</p><label>${E(T('email'))}<input type="email" name="email" autocomplete="username" required dir="ltr"></label><label>${E(T('password'))}<input type="password" name="password" autocomplete="current-password" required dir="ltr"></label><button class="btn big">${E(T('login'))}</button><p class="muted small">نسيت كلمة السر؟ تواصل مع الإدارة لتغييرها.</p></form>
-      <form class="form up" hidden><p class="muted">${E(T('signup_hint'))}</p><label>${E(T('name'))}<input name="name" required></label><label>${E(T('school'))}<input name="school"></label><label>${E(T('email'))}<input type="email" name="email" autocomplete="username" required dir="ltr"></label><label>${E(T('password'))}<input type="password" name="password" autocomplete="new-password" minlength="6" required dir="ltr"></label><button class="btn big">${E(T('signup'))}</button></form></div>`);
+      <form class="form up" hidden><p class="muted">${E(T('signup_hint'))}</p><label>${E(T('name'))}<input name="name" required></label><label>${E(T('school'))}<input name="school" list="schools-dl3"></label><datalist id="schools-dl3">${schoolList().map((x) => `<option value="${E(x.name)}">`).join('')}</datalist><label>${E(T('email'))}<input type="email" name="email" autocomplete="username" required dir="ltr"></label><label>${E(T('password'))}<input type="password" name="password" autocomplete="new-password" minlength="6" required dir="ltr"></label><button class="btn big">${E(T('signup'))}</button></form></div>`);
     m.appendChild(el);
     el.querySelectorAll('.tab').forEach((t) => (t.onclick = () => { el.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === t)); el.querySelector('.in').hidden = t.dataset.t !== 'in'; el.querySelector('.up').hidden = t.dataset.t !== 'up'; }));
     el.querySelector('.in').onsubmit = async (e) => {
@@ -771,7 +811,8 @@ VIEWS.account = async () => {
     const el = h(`<div class="account">
       <div class="card"><h3>${E(S.me.name)}</h3><div class="muted" dir="ltr">${E(S.me.email || '')}</div>
         <div class="stats"><div><b>${toArabicDigits(myQ)}</b><span>سؤال لي</span></div><div><b>${toArabicDigits(myE)}</b><span>امتحان لي</span></div><div><b>${toArabicDigits(S.questions.size)}</b><span>سؤال في البنك</span></div></div></div>
-      <form class="card form prof"><h3>بياناتي</h3><div class="grid3"><label>${E(T('name'))}<input name="name" value="${E(S.me.name)}"></label><label>${E(T('school'))}<input name="school" value="${E(S.me.school || '')}"></label><label>${E(T('phone'))}<input name="phone" value="${E(S.me.phone || '')}" dir="ltr"></label></div>
+      <form class="card form prof"><h3>بياناتي</h3><div class="grid3"><label>${E(T('name'))}<input name="name" value="${E(S.me.name)}"></label><label>${E(T('school'))}<input name="school" list="schools-dl2" value="${E(S.me.school || '')}"></label><label>${E(T('phone'))}<input name="phone" value="${E(S.me.phone || '')}" dir="ltr"></label></div>
+        <datalist id="schools-dl2">${schoolList().map((x) => `<option value="${E(x.name)}">`).join('')}</datalist>
         <details><summary>تغيير كلمة السر</summary><div class="grid3"><label>كلمة السر الحالية<input type="password" name="old" dir="ltr"></label><label>كلمة السر الجديدة<input type="password" name="new" dir="ltr" minlength="6"></label></div></details>
         <div class="row end"><button class="btn">حفظ</button></div></form>
       <div class="card"><h3>البنك على جهازك</h3><p class="muted small">آخر تحديث: ${S.lastSync ? fmtDate(S.lastSync) + ' ' + toArabicDigits(new Date(S.lastSync).toTimeString().slice(0, 5)) : '—'}${S.outbox.length ? ` — ${toArabicDigits(S.outbox.length)} عملية بانتظار الإرسال` : ''}</p>
@@ -820,7 +861,7 @@ VIEWS.admin = async () => {
   const m = main(); m.innerHTML = '';
   if (!isAdmin()) { m.innerHTML = `<div class="empty">${E(ERR.not_admin)}</div>`; return; }
   m.appendChild(h(`<div class="vhead"><h2>${E(T('nav_admin'))}</h2></div>`));
-  const tabs = h(`<div class="tabs admin-tabs">${[['ov', 'نظرة عامة'], ['tch', 'المعلمون'], ['rep', 'البلاغات'], ['sb', 'المواد والكتب'], ['txt', 'نصوص الموقع']].map(([k, l], i) => `<button class="tab ${i ? '' : 'on'}" data-k="${k}">${l}</button>`).join('')}</div>`);
+  const tabs = h(`<div class="tabs admin-tabs">${[['ov', 'نظرة عامة'], ['tch', 'المعلمون'], ['rep', 'البلاغات'], ['sb', 'المواد والكتب'], ['sch', 'المؤسسات وشعاراتها'], ['txt', 'نصوص الموقع']].map(([k, l], i) => `<button class="tab ${i ? '' : 'on'}" data-k="${k}">${l}</button>`).join('')}</div>`);
   m.appendChild(tabs);
   const box = h('<div class="admin-box"><div class="loading">…</div></div>'); m.appendChild(box);
   let data;
@@ -875,6 +916,22 @@ const ADMIN = {
         bk.querySelector('.rb').onclick = async () => { const n = await ask('اسم الكتاب', { value: b.name }); if (n) { await updateRow('book', { id: b.id, name: n }); ADMIN.sb(box); } };
         bk.querySelector('.db').onclick = async () => { if (await confirmBox(`حذف كتاب «${b.name}»؟`, 'حذف')) { await updateRow('book', { id: b.id, deleted: true }); ADMIN.sb(box); } };
       });
+      box.appendChild(el);
+    }
+  },
+  sch(box) {
+    box.innerHTML = '<p class="muted">شعار كل مؤسسة يظهر في رأس ورقة الامتحان لمعلميها. يستطيع معلمو المؤسسة رفع شعارها بأنفسهم من صفحة «ورقة الامتحان».</p>';
+    const add = h('<div class="row"><button class="btn adds">+ مؤسسة جديدة</button></div>'); box.appendChild(add);
+    add.querySelector('.adds').onclick = async () => { const n = await ask('اسم المؤسسة'); if (n) { try { await saveSchool({ name: n }); ADMIN.sch(box); } catch (e) { toast(errMsg(e), 'err'); } } };
+    for (const sc of schoolList()) {
+      const n = [...S.teachers.values()].filter((t) => t.school && norm(t.school) === norm(sc.name)).length;
+      const el = h(`<div class="card schrow"><div class="logobox">${sc.logo ? `<img src="${E(sc.logo)}" alt="">` : '<span class="muted small">لا شعار</span>'}</div>
+        <div class="grow"><b>${E(sc.name)}</b><div class="muted small">${toArabicDigits(n)} معلم</div></div>
+        <label class="btn sm ghost">رفع شعار<input type="file" accept="image/*" hidden></label>${sc.logo ? '<button class="btn sm ghost rml">إزالة الشعار</button>' : ''}<button class="btn sm ghost ren">إعادة تسمية</button><button class="btn sm ghost danger del">حذف</button></div>`);
+      el.querySelector('input').onchange = async (e) => { const f = e.target.files[0]; if (f && (await uploadSchoolLogo(sc.name, f))) ADMIN.sch(box); };
+      const rml = el.querySelector('.rml'); if (rml) rml.onclick = async () => { await saveSchool({ id: sc.id, logo: '' }); ADMIN.sch(box); };
+      el.querySelector('.ren').onclick = async () => { const nn = await ask('الاسم الجديد', { value: sc.name }); if (nn) { await saveSchool({ id: sc.id, new_name: nn }); ADMIN.sch(box); } };
+      el.querySelector('.del').onclick = async () => { if (await confirmBox(`حذف «${sc.name}» من القائمة؟`, 'حذف')) { await saveSchool({ id: sc.id, deleted: true }); ADMIN.sch(box); } };
       box.appendChild(el);
     }
   },

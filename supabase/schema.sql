@@ -404,3 +404,7 @@ on conflict (id) do nothing;
 drop policy if exists "zad exams upload with ticket" on storage.objects;
 create policy "zad exams upload with ticket" on storage.objects for insert to anon, authenticated
 with check (bucket_id = 'zad-exams' and public.zad_ticket_ok(name));
+
+-- ===== schools and their logos (added later; see migration zad_schools) =====
+-- create table public.zad_schools (id uuid pk, name text unique, logo text, deleted bool, updated_by uuid, updated_at timestamptz)
+-- function public.zad_school(p_token, p_name, p_logo, p_id, p_new_name, p_deleted); zad_pull also returns 'schools'

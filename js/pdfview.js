@@ -13,6 +13,7 @@ export async function renderPdf(blob, container) {
     data: new Uint8Array(await blob.arrayBuffer()),
     cMapUrl: new URL('../vendor/pdfjs/cmaps/', import.meta.url).href, cMapPacked: true,
     standardFontDataUrl: new URL('../vendor/pdfjs/standard_fonts/', import.meta.url).href,
+    disableFontFace: true, useSystemFonts: false,
   }).promise;
   container.innerHTML = '';
   const width = Math.min(container.clientWidth || 800, 900);
