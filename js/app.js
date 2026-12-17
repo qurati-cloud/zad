@@ -1,9 +1,9 @@
-import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171219';
-import { rpc } from './api.js?v=202612171219';
-import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171219';
-import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171219';
-import { readDocx } from './docx-read.js?v=202612171219';
-import { parseExam, QTYPES, detectType } from './parse.js?v=202612171219';
+import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171220';
+import { rpc } from './api.js?v=202612171220';
+import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171220';
+import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171220';
+import { readDocx } from './docx-read.js?v=202612171220';
+import { parseExam, QTYPES, detectType } from './parse.js?v=202612171220';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -361,6 +361,7 @@ function examMenu(e, anchor) {
   if (e.file_path || e.file_key) items.push({ label: T('download_original'), run: () => downloadExam(e) });
   const qs = [...S.questions.values()].filter((q) => q.exam_id === e.id).sort((a, b) => (a.sort || 0) - (b.sort || 0));
   if (qs.length) items.push({ label: T('add_all_to_paper'), run: () => { qs.forEach((q) => { if (!inPaper(q.id)) togglePaper(q); }); toast('أُضيفت الأسئلة إلى الورقة', 'ok'); } });
+  if (canEdit(e) && (e.file_path || e.file_key)) items.push({ label: 'استخراج الأسئلة منه إلى البنك', run: () => extractFromExam(e) });
   if (canEdit(e)) items.push({ label: 'تعديل البيانات', run: () => editExamMeta(e) });
   if (canEdit(e)) items.push({ label: 'إضافة سؤال لهذا الامتحان', run: () => editQuestion({ subject_id: e.subject_id, book_id: e.book_id, level: e.level, exam_id: e.id, qtype: 'سؤال مباشر', difficulty: 2, is_public: e.is_public }) });
   if (S.me && !mine(e)) items.push({ label: T('report_error'), run: async () => { const n = await ask(T('report_prompt'), { multiline: true }); if (n) { await report(null, e.id, n); toast(T('report_sent'), 'ok'); } } });
@@ -371,6 +372,15 @@ function examMenu(e, anchor) {
 async function downloadExam(e) {
   try { const b = await examFile(e); if (!b) return toast(T('no_file'), 'err'); download(b, (e.file_name || (e.title || 'امتحان') + ((e.file_type || '').includes('pdf') ? '.pdf' : '.docx'))); }
   catch (err) { toast(errMsg(err), 'err'); }
+}
+async function extractFromExam(e) {
+  let blob;
+  try { blob = await examFile(e); } catch (err) { return toast(errMsg(err), 'err'); }
+  if (!blob) return toast(T('no_file'), 'err');
+  const isPdf = (e.file_type || blob.type || '').includes('pdf');
+  const file = new File([blob], e.file_name || ((e.title || 'امتحان') + (isPdf ? '.pdf' : '.docx')), { type: isPdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+  window.__pendingImport = [file]; window.__pendingExisting = e;
+  go('#/import');
 }
 function editExamMeta(e) {
   const m = modal(`<h3>بيانات الامتحان</h3><div class="form"><label>العنوان<input class="t" value="${E(e.title || '')}"></label><div class="sbwrap"></div>
@@ -407,7 +417,7 @@ VIEWS.exam = async (id) => {
     const blob = await examFile(e);
     if (!blob) { view.innerHTML = `<div class="empty">${E(T('no_file'))}</div>`; return; }
     if ((e.file_type || blob.type || '').includes('pdf')) {
-      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171219'); await renderPdf(blob, view);
+      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171220'); await renderPdf(blob, view);
     } else {
       const r = await readDocx(await blob.arrayBuffer());
       view.innerHTML = `<div class="page qhtml">${sanitize(r.html)}</div>`;
@@ -463,10 +473,10 @@ VIEWS.import = () => {
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); take(e.dataTransfer.files); });
-  if (window.__pendingImport) { take(window.__pendingImport); window.__pendingImport = null; }
+  if (window.__pendingImport) { const ex = window.__pendingExisting || null; for (const f of window.__pendingImport) area.prepend(importPanel(f, ex)); window.__pendingImport = null; window.__pendingExisting = null; }
 };
 
-function importPanel(file) {
+function importPanel(file, existing = null) {
   const isPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
   const isDoc = /\.docx$/i.test(file.name);
   const panel = h(`<section class="ipanel"><div class="ihead"><span class="ftype ${isPdf ? 'pdf' : 'word'}">${isPdf ? 'PDF' : 'Word'}</span><h3>${E(file.name)}</h3><button class="x close">×</button></div><div class="ibody"><div class="loading">جارٍ قراءة الملف…</div></div></section>`);
@@ -478,17 +488,18 @@ function importPanel(file) {
     try {
       if (isDoc) parsed = parseExam((await readDocx(await file.arrayBuffer())).blocks, file.name);
       else {
-        const { readPdf } = await import('./pdf-read.js?v=202612171219');
+        const { readPdf } = await import('./pdf-read.js?v=202612171220');
         const r = await readPdf(await file.arrayBuffer());
         if (r.scanned) parsed.scanned = true; else parsed = parseExam(r.blocks, file.name);
       }
     } catch (e) { console.error(e); if (isDoc) { body.innerHTML = '<div class="empty">تعذّرت قراءة الملف. تأكد أنه ملف Word سليم.</div>'; return; } }
-    renderImport(body, file, parsed, isPdf);
+    if (existing) parsed.meta = { ...parsed.meta, title: existing.title, level: existing.level, teacher: existing.teacher_names, date: existing.exam_date, duration: existing.duration, total: existing.total_marks != null ? String(existing.total_marks) : parsed.meta.total, scope: existing.scope };
+    renderImport(body, file, parsed, isPdf, existing);
   })();
   return panel;
 }
 
-function renderImport(body, file, parsed, isPdf) {
+function renderImport(body, file, parsed, isPdf, existing = null) {
   const meta = parsed.meta;
   // PDF fonts sometimes turn a few letters into symbols: leave such fields empty instead of wrong
   if (isPdf) for (const k of Object.keys(meta)) if (k !== 'title' && typeof meta[k] === 'string' && /[\u0600-\u06FF][^\s]*[A-Za-z*+=#@$%^&|\\]|[A-Za-z*+=]+[^\s]*[\u0600-\u06FF]|[\u0600-\u06FF][0-9]/.test(meta[k])) meta[k] = '';
@@ -511,7 +522,8 @@ function renderImport(body, file, parsed, isPdf) {
     <datalist id="lv-${file.lastModified}">${levels().map((l) => `<option value="${E(l)}">`).join('')}</datalist>
   </div>`);
   body.appendChild(form);
-  const sb = subjectBookFields({ subject_id: subj?.id || null, book_id: null }); form.querySelector('.sbwrap').appendChild(sb);
+  const sb = subjectBookFields({ subject_id: existing?.subject_id || subj?.id || null, book_id: existing?.book_id || null }); form.querySelector('.sbwrap').appendChild(sb);
+  if (existing) { form.querySelector('.m-file').closest('label').hidden = true; if (!existing.book_id) form.querySelector('.book-warn').hidden = false; else form.querySelector('.book-warn').hidden = true; }
   if (meta.book) sb.setBook(meta.book);
   if (!subj && meta.subject) form.querySelector('.sbwrap').appendChild(h(`<div class="muted small">المادة في الملف: «${E(meta.subject)}» — اخترها من القائمة أو أضفها كمادة جديدة.</div>`));
   sb.addEventListener('change', () => { const v = sb.value(); form.querySelector('.book-warn').hidden = !!(v.book_id || v.noBook); });
@@ -520,7 +532,7 @@ function renderImport(body, file, parsed, isPdf) {
     body.appendChild(h(`<div class="note">${E(parsed.scanned ? T('import_pdf_scanned') : T('import_pdf_note'))}</div>`));
     const det = h('<details class="pdfprev"><summary>عرض ملف PDF الأصلي للمقارنة</summary><div class="docview pdf small"><div class="loading">…</div></div></details>'); body.appendChild(det);
     let shown = false;
-    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171219').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
+    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171220').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
   }
   {
     const total = parsed.questions.reduce((s, q) => s + (+q.marks || 0), 0);
@@ -569,8 +581,8 @@ function renderImport(body, file, parsed, isPdf) {
     const level = form.querySelector('.m-level').value.trim() || null;
     const isPublic = form.querySelector('.m-pub').checked;
     const withFile = form.querySelector('.m-file').checked;
-    const examId = uuid();
-    const exam = withFile || isPdf ? {
+    const examId = existing ? existing.id : uuid();
+    const exam = existing ? null : withFile || isPdf ? {
       id: examId, subject_id: v.subject_id, book_id: v.book_id, level, title: form.querySelector('.m-title').value.trim() || file.name,
       teacher_names: form.querySelector('.m-teacher').value.trim() || null, exam_date: form.querySelector('.m-date').value.trim() || null,
       duration: form.querySelector('.m-dur').value.trim() || null, total_marks: parseFloat(toLatinDigits(form.querySelector('.m-total').value)) || null,
@@ -578,11 +590,12 @@ function renderImport(body, file, parsed, isPdf) {
       file_name: file.name, file_type: isPdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', file_size: file.size, is_public: isPublic,
     } : null;
     const qs = (parsed.questions || []).filter((q) => q.include !== false && plain(q.body_html).trim()).map((q, i) => ({
-      id: uuid(), subject_id: v.subject_id, book_id: v.book_id, exam_id: exam ? examId : null, level, lesson: q.lesson || null, qtype: q.qtype,
+      id: uuid(), subject_id: v.subject_id, book_id: v.book_id, exam_id: exam || existing ? examId : null, level, lesson: q.lesson || null, qtype: q.qtype,
       stem_html: q.stem_html || null, body_html: q.body_html, answer_html: null, marks: q.marks ?? null, difficulty: 2,
       group_label: String(q.group_label), sort: i, fingerprint: fingerprint(plain(q.body_html) + ' ' + plain(q.stem_html)), is_public: isPublic,
     }));
     await saveImport(exam, qs, exam ? file : null);
+    if (existing && (existing.book_id !== v.book_id || existing.subject_id !== v.subject_id) && canEdit(existing)) await updateRow('exam', { id: existing.id, subject_id: v.subject_id, book_id: v.book_id });
     body.innerHTML = `<div class="done">✓ ${E(T('import_saved'))}: ${qs.length ? toArabicDigits(qs.length) + ' سؤال' : ''}${exam ? (qs.length ? ' و' : '') + 'الامتحان كاملًا' : ''}. <a href="#/">عرض البنك</a></div>`;
     toast(T('import_saved'), 'ok');
   };
@@ -590,7 +603,11 @@ function renderImport(body, file, parsed, isPdf) {
 
 // ================= paper =================
 const schoolList = () => [...S.schools.values()].filter((x) => !x.deleted).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-const schoolOf = (name) => (name ? schoolList().find((x) => norm(x.name) === norm(name)) : null);
+const schoolOf = (name) => {
+  if (!name || !norm(name)) return null;
+  const n = norm(name); const L = schoolList();
+  return L.find((x) => norm(x.name) === n) || L.find((x) => norm(x.name).includes(n) || n.includes(norm(x.name))) || null;
+};
 const paperLogo = () => PAPER.logo || schoolOf(PAPER.header.school)?.logo || null;
 function paperBook() {
   if (PAPER.header.book) return PAPER.header.book;
@@ -654,7 +671,7 @@ VIEWS.paper = () => {
     const f = e.target.files[0]; if (!f) return;
     const name = (H.school || '').trim();
     const canShare = S.me && name && (isAdmin() || norm(S.me.school || '') === norm(name));
-    if (canShare) { const d = await uploadSchoolLogo(name, f); if (d) PAPER.logo = null; else PAPER.logo = await readImage(f); }
+    if (canShare) { const d = await uploadSchoolLogo(schoolOf(name)?.name || name, f); if (d) PAPER.logo = null; else PAPER.logo = await readImage(f); }
     else { PAPER.logo = await readImage(f); if (name) toast('حُفظ الشعار على هذه الورقة. ليُحفظ لكل معلمي المؤسسة، اكتب اسمها نفسه في «حسابي».'); }
     savePaper(); VIEWS.paper();
   };
@@ -757,7 +774,7 @@ function drawPaper() {
 }
 
 async function paperDocx() {
-  const { htmlToDocx } = await import('./docx-write.js?v=202612171219');
+  const { htmlToDocx } = await import('./docx-write.js?v=202612171220');
   const holder = document.createElement('div'); holder.className = 'paper offscreen'; holder.innerHTML = paperHtml();
   document.body.appendChild(holder);
   for (const i of holder.querySelectorAll('img')) {

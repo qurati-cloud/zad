@@ -1,5 +1,5 @@
 // Every text shown in the app. The admin can change any of them from the admin page.
-import { S } from './store.js?v=202612171219';
+import { S } from './store.js?v=202612171220';
 
 export const GROUPS = [
   ['عام', ['app_name', 'app_tagline', 'announcement', 'contact_whatsapp', 'contact_text', 'footer_text']],
@@ -22,7 +22,7 @@ export const DEFAULTS = {
   bank_title: 'بنك الأسئلة',
   review_mode: 'وضع المراجعة', review_hint: 'سؤال بعد سؤال، للمراجعة أو لإرساله للطلاب.', review_share: 'مشاركة الرابط مع الطلاب', show_answer: 'أظهر الإجابة', no_answer: 'لا توجد إجابة مكتوبة لهذا السؤال.',
   bank_empty: 'لا توجد أسئلة هنا بعد. ارفع ملف امتحان أو أضف سؤالًا جديدًا.',
-  search_ph: 'ابحث في الأسئلة… (لا يهم التشكيل)',
+  search_ph: '',
   all_subjects: 'كل المواد', all_books: 'كل الكتب', all_levels: 'كل المستويات', all_types: 'كل الأنواع', all_teachers: 'كل المعلمين',
   only_mine: 'أسئلتي فقط',
   new_question: 'سؤال جديد',
