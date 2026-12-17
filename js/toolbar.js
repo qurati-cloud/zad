@@ -1,3 +1,4 @@
+import { TABLE_ACTIONS, tableAction } from './table-ops.js?v=202612171450';
 // Word-like formatting bar for the exam paper. The selection is kept while choosing a font, size or colour.
 
 export const FONTS = [
@@ -65,6 +66,7 @@ export function makeToolbar(root, opts) {
       <div class="dd color" title="لون النص"><button class="ddb"><span class="cA">A</span><span class="cbar"></span><i>▾</i></button></div>
       <div class="dd hil" title="لون التظليل"><button class="ddb"><span class="hlA">ab</span><span class="cbar hl"></span><i>▾</i></button></div></div>
     <div class="wgroup"><button class="wb al" data-al="right" title="محاذاة لليمين">${alIcon('right')}</button><button class="wb al" data-al="center" title="توسيط">${alIcon('center')}</button><button class="wb al" data-al="left" title="محاذاة لليسار">${alIcon('left')}</button><button class="wb al" data-al="justify" title="ضبط">${alIcon('justify')}</button></div>
+    <div class="wgroup"><div class="dd tbl" title="أدوات الجدول"><button class="ddb"><span>جدول</span><i>▾</i></button></div></div>
     <div class="wgroup"><button class="wb blankb" title="إدراج فراغ للإجابة (اضغط على الفراغ لتغيير طوله)">⋯⋯</button></div>
     <div class="wgroup"><button class="wb dir" data-dir="rtl" title="الورقة من اليمين إلى اليسار">¶◂</button><button class="wb dir" data-dir="ltr" title="الورقة من اليسار إلى اليمين">▸¶</button></div>
     <div class="wgroup"><button class="wb" data-cmd="undo" title="تراجع">↶</button><button class="wb" data-cmd="redo" title="إعادة">↷</button><button class="wb" data-cmd="removeFormat" title="مسح التنسيق">⌫</button></div>
@@ -72,6 +74,7 @@ export function makeToolbar(root, opts) {
 
   // nothing in the bar takes the focus away from the paper, so the selection stays
   bar.addEventListener('mousedown', (e) => { if (!e.target.closest('input')) e.preventDefault(); });
+  bar.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && !e.target.closest('input')) e.preventDefault(); });
 
   const editableOf = () => range && (range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentNode).closest('[data-r]');
   const hasSel = () => range && !range.collapsed && root.contains(range.commonAncestorContainer);
@@ -157,6 +160,25 @@ export function makeToolbar(root, opts) {
     const cmd = { right: 'justifyRight', center: 'justifyCenter', left: 'justifyLeft', justify: 'justifyFull' }[b.dataset.al];
     if (!exec(cmd)) toast('ضع المؤشر في الفقرة التي تريد محاذاتها');
   }));
+  dropdown('.tbl', (m) => {
+    m.classList.add('tblm');
+    m.innerHTML = '<div class="ddh">ضع المؤشر في خلية من الجدول ثم اختر:</div>' + TABLE_ACTIONS.map(([k, l]) => `<button data-a="${k}">${l}</button>`).join('') + '<hr><button data-a="insert">إدراج جدول جديد هنا</button>';
+    m.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      m.remove();
+      const ed = editableOf();
+      if (b.dataset.a === 'insert') {
+        if (!ed) return toast('ضع المؤشر حيث تريد الجدول');
+        let h = '<table><tbody>'; for (let r = 0; r < 2; r++) { h += '<tr>'; for (let c = 0; c < 3; c++) h += '<td>&nbsp;</td>'; h += '</tr>'; } h += '</tbody></table><p><br></p>';
+        exec('insertHTML', h); return;
+      }
+      const el = range && (range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentNode);
+      const td = el && el.closest('td,th');
+      if (!td || !root.contains(td)) return toast('ضع المؤشر داخل خلية من الجدول أولًا');
+      const r = tableAction(b.dataset.a, td);
+      if (r !== 'ok') return toast(r === 'no' ? 'تعذّر ذلك هنا' : r);
+      if (ed) opts.onChange(ed);
+    }));
+  });
   bar.querySelector('.blankb').addEventListener('click', () => {
     if (!exec('insertHTML', '<span class="blank b-m" contenteditable="false">&nbsp;</span>&nbsp;')) toast('ضع المؤشر حيث تريد الفراغ');
   });
@@ -174,10 +196,7 @@ export function makeToolbar(root, opts) {
     bar.querySelector('.font .v').textContent = fontName;
     bar.querySelector('.font .v').style.fontFamily = fontCss(fontName);
     bar.querySelector('.size .v').textContent = currentSize();
-    bar.querySelector('.blankb').addEventListener('click', () => {
-    if (!exec('insertHTML', '<span class="blank b-m" contenteditable="false">&nbsp;</span>&nbsp;')) toast('ضع المؤشر حيث تريد الفراغ');
-  });
-  bar.querySelectorAll('.dir').forEach((b) => b.classList.toggle('on', b.dataset.dir === (s.dir || 'rtl')));
+    bar.querySelectorAll('.dir').forEach((b) => b.classList.toggle('on', b.dataset.dir === (s.dir || 'rtl')));
     if (!hasSel() && s.color) bar.querySelector('.cbar').style.background = s.color;
   }
   refresh();

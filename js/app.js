@@ -1,10 +1,10 @@
-import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171303';
-import { rpc } from './api.js?v=202612171303';
-import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171303';
-import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171303';
-import { makeToolbar, loadWebFonts, fontCss } from './toolbar.js?v=202612171303';
-import { readDocx } from './docx-read.js?v=202612171303';
-import { parseExam, QTYPES, detectType } from './parse.js?v=202612171303';
+import { S, loadLocal, sync, onChange, setSession, logout, addSubject, addBook, saveImport, saveSchool, updateRow, report, examFile, isCached, exportBank, importBank, failedOps, clearFailed, kvGet, kvSet } from './store.js?v=202612171450';
+import { rpc } from './api.js?v=202612171450';
+import { T, DEFAULTS, GROUPS } from './texts.js?v=202612171450';
+import { norm, uuid, escapeHtml as E, fingerprint, ordinal, toArabicDigits, toLatinDigits } from './text.js?v=202612171450';
+import { makeToolbar, loadWebFonts, fontCss } from './toolbar.js?v=202612171450';
+import { readDocx } from './docx-read.js?v=202612171450';
+import { parseExam, QTYPES, detectType } from './parse.js?v=202612171450';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
@@ -467,7 +467,7 @@ VIEWS.exam = async (id) => {
     const blob = await examFile(e);
     if (!blob) { view.innerHTML = `<div class="empty">${E(T('no_file'))}</div>`; return; }
     if ((e.file_type || blob.type || '').includes('pdf')) {
-      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171303'); await renderPdf(blob, view);
+      view.classList.add('pdf'); const { renderPdf } = await import('./pdfview.js?v=202612171450'); await renderPdf(blob, view);
     } else {
       const r = await readDocx(await blob.arrayBuffer());
       view.innerHTML = `<div class="page qhtml">${sanitize(r.html)}</div>`;
@@ -538,7 +538,7 @@ function importPanel(file, existing = null) {
     try {
       if (isDoc) parsed = parseExam((await readDocx(await file.arrayBuffer())).blocks, file.name);
       else {
-        const { readPdf } = await import('./pdf-read.js?v=202612171303');
+        const { readPdf } = await import('./pdf-read.js?v=202612171450');
         const r = await readPdf(await file.arrayBuffer());
         if (r.scanned) parsed.scanned = true; else parsed = parseExam(r.blocks, file.name);
       }
@@ -585,7 +585,7 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
     body.appendChild(h(`<div class="note">${E(parsed.scanned ? T('import_pdf_scanned') : T('import_pdf_note'))}</div>`));
     const det = h('<details class="pdfprev"><summary>عرض ملف PDF الأصلي للمقارنة</summary><div class="docview pdf small"><div class="loading">…</div></div></details>'); body.appendChild(det);
     let shown = false;
-    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171303').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
+    det.addEventListener('toggle', () => { if (det.open && !shown) { shown = true; import('./pdfview.js?v=202612171450').then(({ renderPdf }) => renderPdf(file, det.querySelector('.docview'))).catch(() => {}); } });
   }
   {
     const total = parsed.questions.reduce((s, q) => s + (+q.marks || 0), 0);
@@ -674,7 +674,7 @@ function renderImport(body, file, parsed, isPdf, existing = null) {
 }
 
 // ================= paper =================
-const HEAD_LABELS = { dept: 'القسم', subject: 'المادة', teacher: 'اسم المعلم', date: 'التاريخ', student: 'اسم الطالب', duration: 'المدّة', book: 'الكتاب', total: 'العلامة القصوى', scope: 'أهداف الامتحان' };
+const HEAD_LABELS = { dept: 'القسم', subject: 'المادة', teacher: 'اسم المعلم', date: 'التاريخ', student: 'اسم الطالب', duration: 'المدّة', book: 'الكتاب', total: 'العلامة القصوى', scope: 'الهدف' };
 const schoolList = () => [...S.schools.values()].filter((x) => !x.deleted).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 const schoolOf = (name) => {
   if (!name || !norm(name)) return null;
@@ -718,8 +718,8 @@ VIEWS.paper = () => {
         <div class="row wrap"><label class="btn ghost sm">رفع شعار المؤسسة<input type="file" accept="image/*" class="lg" hidden></label>${PAPER.logo ? '<button class="link rmlogo">الرجوع لشعار المؤسسة</button>' : ''}<span class="muted small">يُحفظ الشعار لكل معلمي المؤسسة نفسها.</span></div>
         <div class="row wrap"><label class="inl">مكان الشعار <select class="la"><option value="right">يمين</option><option value="center">وسط</option><option value="left">يسار</option></select></label>
           <label class="inl">حجم الشعار <input type="range" class="ls2" min="30" max="140" step="2" value="${+H.logoH || 58}"></label>
-          ${Object.keys(PAPER.over || {}).some((k) => k.startsWith('l:')) ? '<button class="link rstl">إرجاع عناوين الجدول الأصلية</button>' : ''}</div>
-        <div class="muted small">يمكنك الكتابة مباشرة في جدول الورقة بالأسفل لتعديل أي خانة أو عنوان، وسحب الشعار.</div></div>
+          ${(PAPER.over || {}).head ? '<button class="link rstl">إرجاع جدول الرأس الأصلي</button>' : ''}</div>
+        <div class="muted small">اكتب مباشرة في جدول الرأس لتعديل أي خانة أو عنوان. ولدمج الخانات أو تقسيمها أو حذف صف: ضع المؤشر في الخانة ثم افتح قائمة «جدول» في شريط التنسيق.</div></div>
     </div>
     <datalist id="schools-dl">${schoolList().map((x) => `<option value="${E(x.name)}">`).join('')}</datalist>
     <div class="grid3">
@@ -739,7 +739,8 @@ VIEWS.paper = () => {
   </div></details>`);
   m.appendChild(settings);
   settings.querySelectorAll('input[data-k]').forEach((i) => (i.oninput = () => {
-    H[i.dataset.k] = i.value; if (PAPER.over) { delete PAPER.over['h:' + i.dataset.k]; if (i.dataset.k === 'level') delete PAPER.over['h:dept']; } savePaper(); drawPaper();
+    const k = i.dataset.k; H[k] = i.value; H['_set_' + (k === 'level' ? 'dept' : k)] = true;
+    if (PAPER.over) { delete PAPER.over['h:' + k]; if (k === 'level') delete PAPER.over['h:dept']; } savePaper(); drawPaper();
     if (i.dataset.k === 'school') { const l = paperLogo(); settings.querySelector('.logobox').innerHTML = l ? `<img src="${E(l)}" alt="">` : '<span class="muted small">لا شعار</span>'; }
   }));
   settings.querySelector('.bs').onchange = (e) => { PAPER.basmala = e.target.checked; savePaper(); drawPaper(); };
@@ -755,7 +756,7 @@ VIEWS.paper = () => {
   settings.querySelector('.la').value = H.logoAlign || 'center';
   settings.querySelector('.la').onchange = (e) => { H.logoAlign = e.target.value; savePaper(); drawPaper(); };
   settings.querySelector('.ls2').oninput = (e) => { H.logoH = +e.target.value; savePaper(); const im = document.querySelector('#paper .plogo'); if (im) im.style.height = H.logoH + 'px'; };
-  const rstl = settings.querySelector('.rstl'); if (rstl) rstl.onclick = () => { H.labels = {}; for (const k of Object.keys(PAPER.over || {})) if (k.startsWith('l:')) delete PAPER.over[k]; savePaper(); VIEWS.paper(); };
+  const rstl = settings.querySelector('.rstl'); if (rstl) rstl.onclick = () => { H.labels = {}; delete PAPER.over.head; savePaper(); VIEWS.paper(); };
   const rl = settings.querySelector('.rmlogo'); if (rl) rl.onclick = () => { PAPER.logo = null; savePaper(); VIEWS.paper(); };
   loadWebFonts();
   const wrap = h('<div class="paperwrap"><div class="paper-items"></div><div class="paperside"><div class="paper" id="paper"></div></div></div>'); m.appendChild(wrap);
@@ -805,21 +806,32 @@ function paperHtml() {
   const sum = groups.reduce((s, g) => s + g.items.reduce((a, x) => a + (parseFloat(toLatinDigits(String(x.it.marks))) || 0), 0), 0);
   const total = H.total || (sum ? toArabicDigits(sum) : '');
   const L = { ...HEAD_LABELS, ...(H.labels || {}) };
-  const cell = (k, v) => `<td class="lbl c"><b data-r="l:${k}">${OV('l:' + k) ?? E(L[k])}</b></td><td class="c"><span data-r="h:${k}">${OV('h:' + k) ?? E(v || '')}</span></td>`;
   const logo = paperLogo();
   const align = H.logoAlign || 'center', size = +H.logoH || 58;
   let html = '';
   if (PAPER.basmala) html += `<p class="c basm"><img src="assets/basmala.png" alt="${E(T('basmala'))}" style="width:150px"></p>`;
-  const logoCell = logo
+  const logoInner = logo
     ? `<p class="tight" data-align="${align}" style="text-align:${align}"><img class="plogo" src="${E(logo)}" style="height:${size}px;width:auto;max-width:100%"></p>`
-    : `<p class="c tight"><b data-r="h:school">${OV('h:school') ?? E(H.school || '')}</b></p>`;
-  html += `<table class="phead"><colgroup><col style="width:20%"><col style="width:31%"><col style="width:18%"><col style="width:31%"></colgroup>
-    <tr><td colspan="2" rowspan="2" class="logo">${logoCell}</td>${cell('dept', [H.dept, H.level].filter(Boolean).join(' – '))}</tr>
-    <tr>${cell('subject', H.subject)}</tr>
-    <tr>${cell('teacher', H.teacher)}${cell('date', H.date)}</tr>
-    <tr>${cell('student', H.student)}${cell('duration', H.duration)}</tr>
-    <tr>${cell('book', paperBook())}${cell('total', total)}</tr>
-    <tr><td class="lbl c"><b data-r="l:scope">${OV('l:scope') ?? E(L.scope)}</b></td><td colspan="3" class="c"><span data-r="h:scope">${OV('h:scope') ?? E(H.scope || '')}</span></td></tr></table>`;
+    : `<p class="c tight"><b data-f="school">${E(H.school || 'اسم المؤسسة')}</b></p>`;
+  const vals = { dept: [H.dept, H.level].filter(Boolean).join(' – '), subject: H.subject, teacher: H.teacher, date: H.date, student: H.student, duration: H.duration, book: paperBook(), total, scope: H.scope };
+  let head = OV('head');
+  if (head) {
+    // the teacher changed the table: keep their layout, refresh the values from the form, the logo and the book/total
+    const d = document.createElement('div'); d.innerHTML = head;
+    d.querySelectorAll('[data-f]').forEach((el) => { const k = el.dataset.f; if (k in vals && (k === 'book' || k === 'total' || H['_set_' + k])) el.textContent = vals[k] || ''; });
+    const lc = d.querySelector('td.logo'); if (lc) lc.innerHTML = logoInner;
+    head = d.innerHTML;
+  } else {
+    const cell = (k) => `<td class="lbl c"><b>${E(L[k])}</b></td><td class="c"><span data-f="${k}">${E(vals[k] || '')}</span></td>`;
+    head = `<table class="phead"><colgroup><col style="width:20%"><col style="width:31%"><col style="width:18%"><col style="width:31%"></colgroup>
+    <tr><td colspan="2" rowspan="2" class="logo">${logoInner}</td>${cell('dept')}</tr>
+    <tr>${cell('subject')}</tr>
+    <tr>${cell('teacher')}${cell('date')}</tr>
+    <tr>${cell('student')}${cell('duration')}</tr>
+    <tr>${cell('book')}${cell('total')}</tr>
+    <tr><td class="lbl c"><b>${E(L.scope)}</b></td><td colspan="3" class="c"><span data-f="scope">${E(vals.scope || '')}</span></td></tr></table>`;
+  }
+  html += `<div class="headwrap" data-r="head">${head}</div>`;
   html += `<p class="c motto"><b data-r="h:motto">${OV('h:motto') ?? E(H.motto || '')}</b></p>`;
   groups.forEach((g, gi) => {
     const gm = g.items.reduce((a, x) => a + (parseFloat(toLatinDigits(String(x.it.marks))) || 0), 0);
@@ -862,6 +874,16 @@ function paperEdited(el) {
   PAPER.over[key] = el.innerHTML;
   const v = el.textContent.trim();
   if (key.startsWith('h:')) { const k = key.slice(2); if (k === 'dept') H.level = ''; H[k] = v; const inp = document.querySelector(`.psettings input[data-k="${k}"]`); if (inp) inp.value = v; }
+  if (key === 'head') {
+    el.querySelectorAll('[data-f]').forEach((f) => {
+      const k = f.dataset.f; if (k === 'book' || k === 'total') return;
+      const t = f.textContent.trim(); if (k === 'school' && t === 'اسم المؤسسة') return;
+      if (k === 'dept') H.level = '';
+      H[k] = t; delete H['_set_' + k];
+      const inp = document.querySelector(`.psettings input[data-k="${k}"]`); if (inp) inp.value = t;
+    });
+    const lc = el.querySelector('td.logo'); if (lc && lc.querySelector('.plogo')) PAPER.over.head = el.innerHTML;
+  }
   kvSet('paper', PAPER);
 }
 const pstyle = () => ({ font: 'Traditional Arabic', size: 16, dir: 'rtl', color: '', ...(PAPER.style || {}) });
@@ -880,7 +902,7 @@ function drawPaper() {
   applyPaperStyle(paper);
   paper.querySelectorAll('[data-r]').forEach((el) => {
     el.contentEditable = 'true'; el.classList.add('editable'); el.spellcheck = false;
-    const single = /^[hl]:/.test(el.dataset.r);
+    const single = /^h:/.test(el.dataset.r);
     if (single) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } });
     el.addEventListener('input', () => paperEdited(el));
     el.querySelectorAll('.blank').forEach((b) => { b.contentEditable = 'false'; b.title = 'اضغط لتغيير طول الفراغ'; });
@@ -933,7 +955,7 @@ function drawPaper() {
 }
 
 async function paperDocx() {
-  const { htmlToDocx } = await import('./docx-write.js?v=202612171303');
+  const { htmlToDocx } = await import('./docx-write.js?v=202612171450');
   const holder = document.createElement('div'); holder.className = 'paper offscreen'; holder.innerHTML = paperHtml(); applyPaperStyle(holder);
   document.body.appendChild(holder);
   for (const i of holder.querySelectorAll('img')) {
