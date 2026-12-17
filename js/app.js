@@ -192,7 +192,7 @@ function questionCard(q) {
     ${q.stem_html ? `<div class="stem qhtml">${sanitize(q.stem_html)}</div>` : ''}
     <div class="qbody qhtml">${sanitize(q.body_html)}</div>
     ${q.answer_html ? `<details class="ans"><summary>الإجابة</summary><div class="qhtml">${sanitize(q.answer_html)}</div></details>` : ''}
-    <div class="qfoot"><span class="who">${E(teacherName(q.teacher_id))}${q.created_at ? ' · ' + fmtDate(q.created_at) : ''}</span>
+    <div class="qfoot"><span class="who">${E(teacherName(q.teacher_id))}${q.created_at ? ' — ' + fmtDate(q.created_at) : ''}</span>
       <div class="acts">
         <button class="btn sm topaper ${inPaper(q.id) ? 'on' : ''}">${inPaper(q.id) ? '✓ ' + E(T('in_paper')) : '+ ' + E(T('add_to_paper'))}</button>
         <button class="btn sm ghost menu">⋯</button>
