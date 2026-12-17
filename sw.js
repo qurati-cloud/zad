@@ -1,9 +1,7 @@
 // زاد المعلم — offline support
-const VERSION = 'zad-v3';
+const VERSION = 'zad-202612171218';
 const CORE = [
-  './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/store.js', 'js/db.js', 'js/api.js', 'js/config.js', 'js/texts.js', 'js/text.js',
-  'js/zip.js', 'js/docx-read.js', 'js/docx-write.js', 'js/parse.js', 'js/pdfview.js', 'js/pdf-read.js',
+  './', 'index.html', 'manifest.webmanifest',
   'icons/mark.png', 'assets/basmala.png', 'assets/khair-logo.png', 'icons/logo-small.png', 'icons/favicon.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 const LAZY = ['vendor/pdfjs/pdf.mjs', 'vendor/pdfjs/pdf.worker.mjs'];
@@ -30,7 +28,7 @@ self.addEventListener('fetch', (e) => {
     // network first for the app (fresh after updates), cache as fallback
     e.respondWith((async () => {
       try {
-        const r = await fetch(req);
+        const r = await fetch(req, { cache: 'no-cache' });
         if (r.ok) { const c = await caches.open(VERSION); c.put(req, r.clone()); }
         return r;
       } catch {

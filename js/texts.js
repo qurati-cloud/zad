@@ -1,5 +1,5 @@
 // Every text shown in the app. The admin can change any of them from the admin page.
-import { S } from './store.js';
+import { S } from './store.js?v=202612171218';
 
 export const GROUPS = [
   ['عام', ['app_name', 'app_tagline', 'announcement', 'contact_whatsapp', 'contact_text', 'footer_text']],
