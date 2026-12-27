@@ -985,7 +985,7 @@ async function savePaperToBank() {
 
 // ================= account =================
 let installEvt = null;
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; updateInstall(); });
+window.addEventListener('beforeinstallprompt', (e) => { installEvt = e; updateInstall(); });
 window.addEventListener('appinstalled', () => { try { localStorage.setItem('zad_installed', '1'); } catch {} installEvt = null; updateInstall(); toast('تم تثبيت التطبيق', 'ok'); });
 
 // ===== install button: picks the right way for the device, hidden once installed =====
